@@ -23,7 +23,7 @@
   <a href="#screenshots">Screenshots</a> ·
   <a href="#built-with">Built with</a> ·
   <a href="#build-prerequisites">Build</a> ·
-  <a href="docs/releases/v0.2.1.md">Release notes</a>
+  <a href="docs/releases/v1.0.0.md">Release notes</a>
 </p>
 
 Zeus Tools is an offline, cross-platform developer toolbox for formatting,
@@ -31,7 +31,7 @@ inspecting, converting, encoding and searching structured text. It is written
 in C++17 with [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) and targets
 macOS and Windows.
 
-> Project status: **Alpha**. Release packages are available for testing.
+> Project status: **1.0**. See the release notes for validation and known limitations.
 > The Windows x64 package was originally cross-compiled. Native Windows 11
 > MinGW/MSVC build, startup and IME validation now pass; Windows 10 validation remains.
 
@@ -91,7 +91,7 @@ Windows uses a portable package and does not include an NSIS/MSI installer.
 
 ![Zeus Tools previewing a verified PNG Base64 Data URL in memory](docs/assets/image-preview.jpg)
 
-Screenshots use synthetic data and show the current macOS alpha UI. Platform
+Screenshots use synthetic data and show the macOS UI. Platform
 font rendering may differ on Windows.
 
 ## Main features
@@ -151,7 +151,7 @@ IDs come from the same static registry as the desktop application.
 
 The project intentionally does not create an NSIS/MSI installer.
 
-## Alpha limitations
+## Known limitations
 
 - Windows 11 native MinGW/MSVC build, Portable ZIP, startup and IME validation
   pass; Windows 10 validation remains.
@@ -187,7 +187,7 @@ The project intentionally does not create an NSIS/MSI installer.
 - HMAC keys are kept in process memory only and are actively cleared when the
   value is replaced or the HMAC/digest panel closes, including app-owned undo
   snapshots. OS or input-method copies cannot be guaranteed; avoid production
-  secrets in Alpha builds.
+  secrets when evaluating the tools.
 
 ## Built with
 

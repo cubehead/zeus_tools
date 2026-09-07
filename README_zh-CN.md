@@ -23,7 +23,7 @@
   <a href="#截图">截图</a> ·
   <a href="#开源组件">开源组件</a> ·
   <a href="#构建前置条件">构建</a> ·
-  <a href="docs/releases/v0.2.1.md">发布说明</a>
+  <a href="docs/releases/v1.0.0.md">发布说明</a>
 </p>
 
 Zeus Tools 是一款离线、跨平台的开发者工具箱，用于格式化、检查、转换、
@@ -31,7 +31,7 @@ Zeus Tools 是一款离线、跨平台的开发者工具箱，用于格式化、
 [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) 开发，支持 macOS 和
 Windows。
 
-> 项目状态：**Alpha**。现已提供可供测试的发布包。Windows x64 版本最初由交叉
+> 项目状态：**1.0**。验证范围与已知限制见发布说明。Windows x64 版本最初由交叉
 > 编译生成；Windows 11 原生 MinGW/MSVC 构建、启动与 IME 已通过，Windows 10 仍待验证。
 
 ## 下载
@@ -86,7 +86,7 @@ Windows。
 
 ![Zeus Tools 在内存中预览校验通过的 PNG Base64 Data URL](docs/assets/image-preview.jpg)
 
-截图使用合成数据，展示的是当前 macOS Alpha 界面。Windows 上的字体渲染
+截图使用合成数据，展示的是 macOS 界面。Windows 上的字体渲染
 可能有所不同。
 
 ## 主要功能
@@ -144,7 +144,7 @@ zeus-tools-cli --list-actions
 
 本项目有意不提供 NSIS/MSI 安装包。
 
-## Alpha 版本限制
+## 已知限制
 
 - Windows 11 原生 MinGW/MSVC 构建、便携 ZIP、启动与 IME 验证已通过；
   Windows 10 验证仍待完成。
@@ -177,7 +177,7 @@ zeus-tools-cli --list-actions
   的编码层，且不会修改原始输入。
 - HMAC 密钥只保留在进程内存中；替换密钥或关闭 HMAC/摘要面板时，会主动
   覆盖应用持有的密钥和撤销快照。应用无法保证清除操作系统或输入法产生的副本，
-  Alpha 版本评估时请勿使用生产环境密钥。
+  评估工具时请勿使用生产环境密钥。
 
 ## 开源组件
 

@@ -25,6 +25,7 @@ $requiredFiles = @(
     'docs/releases/v0.1.0.md',
     'docs/releases/v0.2.0.md',
     'docs/releases/v0.2.1.md',
+    'docs/releases/v1.0.0.md',
     'docs/assets/overview-dark.jpg',
     'docs/assets/csv-table.jpg',
     'docs/assets/digest-hmac.jpg',

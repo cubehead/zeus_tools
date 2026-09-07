@@ -6,6 +6,8 @@ semantic versioning after the first stable release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-09-07
+
 ### Fixed
 
 - Prevented dismissed dropdowns and other overlays from reappearing as stale
@@ -259,7 +261,8 @@ semantic versioning after the first stable release.
 
 - XML DTD/entity rejection, constrained YAML parsing and local-only processing.
 
-[Unreleased]: https://github.com/cubehead/zeus_tools/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/cubehead/zeus_tools/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/cubehead/zeus_tools/releases/tag/v1.0.0
 [0.2.1]: https://github.com/cubehead/zeus_tools/releases/tag/v0.2.1
 [0.2.0]: https://github.com/cubehead/zeus_tools/releases/tag/v0.2.0
 [0.1.0]: https://github.com/cubehead/zeus_tools/releases/tag/v0.1.0
