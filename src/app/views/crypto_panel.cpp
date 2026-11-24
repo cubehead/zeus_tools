@@ -40,6 +40,7 @@ void build_crypto_panel(eui::Ui& ui, const ViewContext& context) {
                                                   zeus::DigestAlgorithm algorithm,
                                                   float width) {
                     components::button(ui, id)
+                        .disabled(app_state.crypto.message_source_index == 1 && !result_available())
                         .size(width, 32.0f)
                         .text(label)
                         .fontSize(fonts::button_size(18.0f))

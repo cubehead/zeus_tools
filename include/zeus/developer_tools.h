@@ -7,6 +7,10 @@
 
 namespace zeus {
 
+bool looks_like_integer(std::string_view input);
+// Signed magnitude for base conversion; fixed-width two's complement for byte swap.
+FormatResult convert_integer(std::string_view input, unsigned base, unsigned swap_bits = 0);
+
 std::string encode_html_entities(const std::string& input);
 FormatResult decode_html_entities(const std::string& input);
 std::string encode_hex(const std::string& input);

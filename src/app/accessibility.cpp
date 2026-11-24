@@ -79,22 +79,22 @@ std::string sibling_text(const eui::Ui& ui, const std::string& target_id) {
 }
 
 std::string fallback_label(const std::string& id) {
-    const std::unordered_map<std::string, std::string> labels{
-        {"header.open.bg", controller::tr(i18n::Text::OpenFile)},
-        {"header.export.bg", controller::tr(i18n::Text::ExportResult)},
-        {"header.theme.bg", controller::tr(i18n::Text::Theme)},
-        {"header.language.field", controller::tr(i18n::Text::Language)},
-        {"header.about.bg", controller::tr(i18n::Text::About)},
-        {"input.editor.hit", controller::tr(i18n::Text::MessageInput)},
-        {"bottom.search.hit", controller::tr(i18n::Text::SearchResult)},
-        {"bottom.search.case.bg", "Aa"},
-        {"bottom.search.regex.bg", ".*"},
-        {"bottom.previous.bg", controller::tr(i18n::Text::PreviousMatch)},
-        {"bottom.next.bg", controller::tr(i18n::Text::NextMatch)},
+    static constexpr std::pair<const char*, i18n::Text> labels[]{
+        {"header.open.bg", i18n::Text::OpenFile},
+        {"header.export.bg", i18n::Text::ExportResult},
+        {"header.theme.bg", i18n::Text::Theme},
+        {"header.language.field", i18n::Text::Language},
+        {"header.about.bg", i18n::Text::About},
+        {"input.editor.hit", i18n::Text::MessageInput},
+        {"bottom.search.hit", i18n::Text::SearchResult},
+        {"bottom.previous.bg", i18n::Text::PreviousMatch},
+        {"bottom.next.bg", i18n::Text::NextMatch},
     };
     for (const auto& item : labels) {
-        if (has_suffix(id, item.first)) return item.second;
+        if (has_suffix(id, item.first)) return controller::tr(item.second);
     }
+    if (has_suffix(id, "bottom.search.case.bg")) return "Aa";
+    if (has_suffix(id, "bottom.search.regex.bg")) return ".*";
     return {};
 }
 
@@ -176,9 +176,12 @@ void publish(eui::Ui& ui, const eui::Screen& screen) {
 
     if (const core::dsl::Element* result = ui.find("result.background")) {
         if (!state.about_dialog_open) {
-            add_owned(owned, result->id, controller::tr(i18n::Text::MessageResult),
+            const auto* interaction = ui.find(state.result.csv
+                ? "result.csv.table.interaction" : "result.document.hit");
+            add_owned(owned, interaction ? interaction->id : result->id,
+                      controller::tr(i18n::Text::MessageResult),
                       result_text(state), state.result.status,
-                      EUI_ACCESSIBILITY_TEXT_AREA, result->frame, false);
+                      EUI_ACCESSIBILITY_TEXT_AREA, result->frame, interaction != nullptr);
         }
     }
 

@@ -363,14 +363,23 @@ public:
                     byteOffsetAtX(document->lines()[line].text, local_x));
                 core::platform::requestUiUpdate();
             })
-            .onTextInput([document, selection, visible_lines, scroll, row_height,
-                          viewport_height, folds, on_copy](const core::KeyboardEvent& event) {
-                if (event.selectAll) {
+            .onKeyEvent([document, selection, visible_lines, scroll, row_height,
+                          viewport_height, folds, on_copy](const core::KeyEvent& event) {
+                if (!event.isDown()) return false;
+                const auto key = event.key;
+                const bool copy = event.modifiers.shortcut() && key == core::InputKey::C;
+                const bool select_all = event.modifiers.shortcut() && key == core::InputKey::A;
+                if (!copy && !select_all && key != core::InputKey::Escape &&
+                    key != core::InputKey::Up && key != core::InputKey::Down &&
+                    key != core::InputKey::Home && key != core::InputKey::End &&
+                    key != core::InputKey::Space && key != core::InputKey::Left &&
+                    key != core::InputKey::Right) return false;
+                if ((event.modifiers.shortcut() && event.key == core::InputKey::A)) {
                     selection->select_all(*document);
                     core::platform::requestUiUpdate();
                 }
-                if (event.copy && on_copy) on_copy();
-                if (event.escape) {
+                if ((event.modifiers.shortcut() && event.key == core::InputKey::C) && on_copy) on_copy();
+                if ((event.key == core::InputKey::Escape)) {
                     selection->clear();
                     core::platform::requestUiUpdate();
                 }
@@ -378,15 +387,15 @@ public:
                     0.0f,
                     static_cast<float>(visible_lines->size()) * row_height - viewport_height);
                 float next = *scroll;
-                if (event.up) next -= row_height;
-                if (event.down) next += row_height;
-                if (event.home) next = 0.0f;
-                if (event.end) next = maximum;
-                if (event.space) {
+                if ((event.key == core::InputKey::Up)) next -= row_height;
+                if ((event.key == core::InputKey::Down)) next += row_height;
+                if ((event.key == core::InputKey::Home)) next = 0.0f;
+                if ((event.key == core::InputKey::End)) next = maximum;
+                if ((event.key == core::InputKey::Space)) {
                     const float page = std::max(row_height, viewport_height - row_height);
-                    next += event.shift ? -page : page;
+                    next += event.modifiers.shift ? -page : page;
                 }
-                if (folds != nullptr && (event.left || event.right)) {
+                if (folds != nullptr && ((event.key == core::InputKey::Left) || (event.key == core::InputKey::Right))) {
                     const std::size_t first = std::min(
                         visible_lines->size(),
                         static_cast<std::size_t>(std::max(0.0f, *scroll) / row_height));
@@ -396,7 +405,7 @@ public:
                     for (std::size_t index = first; index < end; ++index) {
                         const std::size_t line = (*visible_lines)[index];
                         if (document->fold_region_at(line) == nullptr) continue;
-                        const bool target_collapsed = event.left;
+                        const bool target_collapsed = (event.key == core::InputKey::Left);
                         if (folds->set_collapsed(*document, line, target_collapsed)) {
                             selection->clear();
                             const auto updated_lines = folds->visible_lines(*document);
@@ -415,19 +424,9 @@ public:
                     *scroll = next;
                     core::platform::requestUiUpdate();
                 }
+                return true;
             })
             .build();
-
-        if (ui_.isFocused(id_ + ".hit")) {
-            ui_.rect(id_ + ".focus")
-                .position(x_, y_)
-                .size(viewport_width, viewport_height)
-                .color({0.0f, 0.0f, 0.0f, 0.0f})
-                .border(2.0f, tokens.primary)
-                .radius(6.0f)
-                .zIndex(900)
-                .build();
-        }
 
         if (folds != nullptr && !document->fold_regions().empty()) {
             const std::size_t first = std::min(

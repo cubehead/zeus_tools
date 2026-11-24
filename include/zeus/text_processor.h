@@ -41,6 +41,12 @@ enum class ProcessingMode {
     UnicodeDecode,
     UnicodeEncode,
     Timestamp,
+    NumberBinary,
+    NumberDecimal,
+    NumberHex,
+    Swap16,
+    Swap32,
+    Swap64,
     Count,
 };
 
@@ -61,6 +67,7 @@ enum class ContentKind {
     UnicodeEscaped,
     Csv,
     Text,
+    Number,
     Count,
 };
 
@@ -77,7 +84,7 @@ struct ProcessResult {
     std::string binary_extension;
     // Set only for verified PNG/JPEG bytes decoded from a Base64 Data URL.
     // Desktop views may render this in memory without writing a temporary file.
-    std::string image_preview_source;
+    bool can_preview_image = false;
     std::string error_code;
     std::string error_message;
     std::size_t error_line = 0;

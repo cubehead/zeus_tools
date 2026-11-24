@@ -31,7 +31,7 @@ Zeus Tools 是一款离线、跨平台的开发者工具箱，用于格式化、
 [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) 开发，支持 macOS 和
 Windows。
 
-> 项目状态：**1.0**。验证范围与已知限制见发布说明。Windows x64 版本最初由交叉
+> 最新发布版：**v1.0.0**。下方功能表描述当前源码，与下载版的差异见[尚未发布的更新](CHANGELOG.md#unreleased)。Windows x64 版本最初由交叉
 > 编译生成；Windows 11 原生 MinGW/MSVC 构建、启动与 IME 已通过，Windows 10 仍待验证。
 
 ## 下载
@@ -105,7 +105,8 @@ Windows。
 | URL 编码 | 高置信度时解码一层 | 编码任意 UTF-8 文本 |
 | HTML Entity / Hex | 只自动解码具有明确特征的内容 | 编码任意 UTF-8 文本 |
 | Unicode Escape | 每次解码一层合法的 `\uXXXX` 序列 | 转义 UTF-8，并正确生成 emoji 代理对 |
-| Unix 时间 | 对精确的 10/13 位数字提供候选操作 | 显示秒、毫秒、UTC 和本地时间 |
+| 整数（未发布） | 完整整数识别为 Number；手动选 JSON 可按 JSON 标量处理 | 二、十、十六进制互转；按 16、32 或 64 位宽反转字节序 |
+| Unix 时间 | 按需查看时间戳，不自动把普通数字转为日期 | 开发版支持负值及显式 `s`、`ms`、`us`、`ns` 单位；显示 UTC 和可用的本地时间，详见[数字工具](docs/number-tools.md) |
 | JWT | 解码并格式化 Header/Payload | 搜索/复制声明；不验证签名 |
 | 文本 | 只读结果和搜索 | 大小写转换、Base64/URL 编码 |
 | 摘要/HMAC | 手动在本地计算 | 输入/结果来源、UTF-8/Hex/Base64 密钥、密钥遮罩、Hex/Base64 输出 |

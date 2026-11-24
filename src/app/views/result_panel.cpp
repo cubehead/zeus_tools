@@ -20,6 +20,17 @@ namespace app::views {
 
 namespace {
 AppState& app_state = controller::state();
+
+void detail_skeleton(eui::Ui& ui, float x, float y, float width, float height,
+                     eui::Color color) {
+    constexpr float lengths[] = {0.42f, 0.73f, 0.59f, 0.66f, 0.34f};
+    width = std::clamp(width, 0.0f, 720.0f);
+    for (int i = 0; i < 5 && i * 25.0f + 10.0f <= height; ++i) {
+        ui.rect("result.skeleton." + std::to_string(i))
+            .position(x, y + i * 25.0f).size(width * lengths[i], 10.0f)
+            .color(color).radius(5.0f).build();
+    }
+}
 }
 
 using namespace controller;
@@ -42,7 +53,7 @@ void build_result_panel(eui::Ui& ui, const ViewContext& context) {
 
     const auto document = app_state.result.document;
     constexpr float row_height = 25.0f;
-    if (app_state.input_text.empty()) {
+    if (app_state.input_text.empty() && (!document || document->text().empty())) {
         ui.text("result.empty.placeholder")
             .position(margin + 20.0f, result_y + 16.0f)
             .size(content_width - 40.0f, 28.0f)
@@ -54,6 +65,9 @@ void build_result_panel(eui::Ui& ui, const ViewContext& context) {
                 ? eui::Color{0.48f, 0.52f, 0.60f, 1.0f}
                 : eui::Color{0.45f, 0.48f, 0.55f, 1.0f})
             .build();
+    } else if (analysis_pending()) {
+        detail_skeleton(ui, margin + 20.0f, result_y + 20.0f,
+                        content_width - 40.0f, result_height - 30.0f, tokens.border);
     } else if (app_state.result.csv && !app_state.result.csv->rows.empty()) {
         zeus::app_components::csvTableView(ui, "result.csv.table")
             .position(margin + 8.0f, result_y + 6.0f)
@@ -80,12 +94,23 @@ void build_result_panel(eui::Ui& ui, const ViewContext& context) {
                               : eui::Color{0.94f, 0.95f, 0.97f, 1.0f})
             .radius(6.0f)
             .build();
-        ui.image("result.image.preview")
-            .position(inner_x + 10.0f, result_y + 16.0f)
-            .size(inner_width - 20.0f, std::max(40.0f, preview_height - 20.0f))
-            .source(app_state.result.image_preview_source)
-            .contain()
-            .build();
+        if (app_state.result.preview_pixels) {
+            ui.image("result.image.preview")
+                .position(inner_x + 10.0f, result_y + 16.0f)
+                .size(inner_width - 20.0f, std::max(40.0f, preview_height - 20.0f))
+                .source(app_state.result.image_preview_source)
+                .contain()
+                .build();
+        } else {
+            ui.text("result.image.placeholder")
+                .position(inner_x, result_y + 6.0f)
+                .size(inner_width, preview_height)
+                .text(tr(image_preview_pending() ? i18n::Text::LoadingImage : i18n::Text::PreviewUnavailable))
+                .fontFamily(fonts::ui()).fontSize(15.0f)
+                .horizontalAlign(eui::HorizontalAlign::Center)
+                .verticalAlign(eui::VerticalAlign::Center)
+                .color(tokens.text).build();
+        }
         zeus::app_components::richTextView(ui, "result.document")
             .position(inner_x, result_y + 14.0f + preview_height)
             .size(inner_width, summary_height)

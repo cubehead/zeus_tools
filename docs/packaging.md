@@ -39,7 +39,7 @@ CLI/GUI 启动和 IME 验证。Windows 10 真机验证仍待完成；当前策�
 
 ## macOS 打包
 
-首次配置时可指定本地 EUI-NEO v0.5.3 源码，避免重复下载：
+首次配置时可指定本地 EUI-NEO v0.6.5 源码，避免重复下载：
 
 ```sh
 cmake --preset package-macos \

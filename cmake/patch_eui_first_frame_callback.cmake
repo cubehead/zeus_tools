@@ -1,0 +1,20 @@
+# Moving std::function does not guarantee an empty source on every STL.
+# Explicitly consume this one-shot callback, or macOS can repeatedly map/focus
+# the window on every frame and starve normal interaction.
+if(NOT DEFINED SOURCE_DIR OR NOT IS_DIRECTORY "${SOURCE_DIR}")
+    message(FATAL_ERROR "SOURCE_DIR must point to an EUI-NEO checkout")
+endif()
+set(path "${SOURCE_DIR}/core/app/main_window_runtime.h")
+file(READ "${path}" contents)
+set(before "            auto ready = std::move(firstFrameReady_);")
+set(after "            auto ready = std::exchange(firstFrameReady_, {});")
+string(FIND "${contents}" "${after}" already_patched)
+if(NOT already_patched EQUAL -1)
+    return()
+endif()
+string(FIND "${contents}" "${before}" original_found)
+if(original_found EQUAL -1)
+    message(FATAL_ERROR "EUI first-frame callback patch no longer applies to: ${path}")
+endif()
+string(REPLACE "${before}" "${after}" contents "${contents}")
+file(WRITE "${path}" "${contents}")

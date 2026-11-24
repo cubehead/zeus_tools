@@ -31,7 +31,8 @@ inspecting, converting, encoding and searching structured text. It is written
 in C++17 with [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) and targets
 macOS and Windows.
 
-> Project status: **1.0**. See the release notes for validation and known limitations.
+> Latest release: **v1.0.0**. The feature table below describes the current source tree;
+> see the [unreleased changes](CHANGELOG.md#unreleased) for differences from the download.
 > The Windows x64 package was originally cross-compiled. Native Windows 11
 > MinGW/MSVC build, startup and IME validation now pass; Windows 10 validation remains.
 
@@ -110,7 +111,8 @@ font rendering may differ on Windows.
 | URL encoding | Decode one high-confidence layer | Encode arbitrary UTF-8 text |
 | HTML Entity / Hex | Decode only explicit encoded input | Encode arbitrary UTF-8 text |
 | Unicode Escape | Decode valid `\uXXXX` sequences one layer | Escape UTF-8, including emoji surrogate pairs |
-| Unix time | Suggest conversion for exact 10/13 digit input | Show seconds, milliseconds, UTC and local time |
+| Integer (unreleased) | Detect a whole integer as Number; select JSON to treat it as a JSON scalar | Convert between binary, decimal and hex; reverse bytes at 16, 32 or 64 bits |
+| Unix time | Inspect a timestamp on demand, without turning ordinary numbers into dates | The development build accepts negative values and explicit `s`, `ms`, `us`, `ns` units; shows UTC and local time when available |
 | JWT | Decode and format header/payload | Search/copy claims; signature is not verified |
 | Text | Read-only result and search | Upper/lower case, Base64/URL encode |
 | Digest/HMAC | Manual local calculation | Input/result source, UTF-8/Hex/Base64 keys, masked key, Hex/Base64 output |

@@ -6,6 +6,41 @@ semantic versioning after the first stable release.
 
 ## [Unreleased]
 
+### Changed
+
+- Base64 PNG/JPEG previews now decode directly from the same bytes used for
+  export, without rebuilding a Data URL or passing it through each redraw.
+- Upgraded EUI-NEO from 0.5.3 to 0.6.5 and migrated keyboard input to separate
+  key/text events, using native focus navigation and activation.
+
+### Fixed
+
+- Editing the input retires the previous result immediately: copy, export and
+  search no longer act on hidden data. Late analysis or image callbacks cannot
+  replace a newer result or an explicitly requested digest.
+- Return during IME composition no longer also inserts a newline in the editor
+  or submits a single-line field.
+- Context actions now follow the selected input type: forcing JSON for an
+  integer shows JSON actions instead of numeric conversion actions.
+- Repaint the full retained cache after state-driven composition to avoid
+  stale regions when changing themes, input types or overlays.
+- Explicitly consume EUI's one-shot initial-window callback to prevent repeated
+  window activation on macOS; preserve Zeus icons without duplicate Windows
+  resource entries and exclude framework demo assets from packaging.
+
+### Added
+
+- The result panel shows a skeleton while processing. PNG/JPEG Data URL
+  previews load in the background; the summary remains available even if the
+  image cannot be displayed.
+- Unix timestamp inspection supports zero, negative values, microseconds and
+  nanoseconds, explicit s/ms/us/ns suffixes, and local timezone information.
+  Ambiguous lengths require a unit; subsecond precision is preserved.
+- Integer conversion between decimal, prefixed binary and hexadecimal, plus
+  explicit 16/32/64-bit byte reversal. Whole integers are detected as Number,
+  with inline grouped conversion buttons and fewer unrelated text actions;
+  overflow is rejected instead of truncating values.
+
 ## [1.0.0] - 2026-09-07
 
 ### Fixed

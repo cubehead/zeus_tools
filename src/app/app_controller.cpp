@@ -5,6 +5,7 @@
 
 #include "components/input_model.h"
 #include "core/platform/platform.h"
+#include "core/render/image_source.h"
 #include "core/window/window_backend.h"
 #include "eui/app.h"
 #include "eui/async.h"
@@ -41,6 +42,41 @@ using CsvCellMatch = zeus::CsvSearchMatch;
 namespace {
 AppState app_state_storage;
 AppState& app_state = app_state_storage;
+
+constexpr char analysis_task[] = "zeus.process.input";
+constexpr char preview_task[] = "zeus.image.preview";
+// Keep placeholders until the UI callback publishes the result, not merely
+// until its worker finishes (which can happen in the middle of a UI frame).
+bool processing_input = false;
+bool loading_preview = false;
+
+void set_image_preview(bool enabled) {
+    auto& result = app_state.result;
+    async::cancel(preview_task);
+    result.preview_pixels.reset();
+    result.image_preview_source.clear();
+    loading_preview = enabled && result.binary_data;
+    if (!loading_preview) return;
+    static std::uint64_t preview_id = 0;
+    result.image_preview_source = "zeus-preview://" + std::to_string(++preview_id);
+    using Pixels = decltype(result.preview_pixels);
+    async::restart(preview_task, [bytes = result.binary_data](const async::CancelToken& token) {
+        try {
+            return async::success(token.canceled() ? Pixels{} :
+                core::render::image::decodePreviewBytes(*bytes));
+        } catch (const std::exception& error) {
+            return async::failure<Pixels>(error.what());
+        }
+    }, [](const async::Result<Pixels>& decoded) {
+        auto& current = app_state.result;
+        loading_preview = false;
+        if (decoded.ok && decoded.value) {
+            current.preview_pixels = decoded.value;
+            core::render::image::publishPreviewImage(current.image_preview_source, decoded.value);
+        }
+        request_full_repaint();
+    });
+}
 
 #ifdef ZEUS_DOCS_SCENARIO
 std::string make_large_csv_scenario(std::size_t target_bytes) {
@@ -344,7 +380,11 @@ void update_search() {
     app_state.search.csv_matches.clear();
     app_state.search.issue.clear();
     app_state.search.issue_detail.clear();
-    if (app_state.search.query.empty()) return;
+    if (processing_input || app_state.search.query.empty() ||
+        (!app_state.result.document && !app_state.result.csv)) {
+        async::cancel("zeus.search.result");
+        return;
+    }
 
     const std::string query = app_state.search.query;
     const bool case_sensitive = app_state.search.case_sensitive;
@@ -411,62 +451,35 @@ void update_search() {
         });
 }
 
+bool analysis_pending() { return processing_input; }
+bool result_available() {
+    return !processing_input && (app_state.result.document || app_state.result.csv || app_state.result.binary_data);
+}
+bool image_preview_pending() { return loading_preview; }
+
 void analyze_input(bool debounce) {
-    if (app_state.input_text.empty()) {
-        app_state.oversized_input_approved = false;
-        async::cancel("zeus.process.input");
-        async::cancel("zeus.search.result");
-        reset_result_interaction_state();
-        app_state.result.detected_input_kind = zeus::ContentKind::Text;
-        app_state.result.output_kind = zeus::ContentKind::Text;
-        app_state.result.document = std::make_shared<zeus::HighlightedDocument>(
-            zeus::HighlightedDocument::plain(""));
-        app_state.result.csv.reset();
-        app_state.result.binary_data.reset();
-        app_state.result.binary_extension.clear();
-        app_state.result.image_preview_source.clear();
-        app_state.result.decode_chain.clear();
-        app_state.result.can_continue_decode = false;
-        app_state.result.status = tr(i18n::Text::WaitingForInput);
-        app_state.result.issue.clear();
-        app_state.result.issue_detail.clear();
-        app_state.search.active_match = 0;
-        app_state.search.document_matches.clear();
-        app_state.search.csv_matches.clear();
-        app_state.search.issue.clear();
-        app_state.search.issue_detail.clear();
+    // An edit invalidates every consumer of the previous payload, including
+    // copy/export, search and pending image decodes, not just the visible panel.
+    const auto previous_kind = app_state.result.detected_input_kind;
+    async::cancel(preview_task);
+    loading_preview = false;
+    app_state.result = ResultState{};
+    const bool paused = oversized_input_paused();
+    if (!oversized_input()) app_state.oversized_input_approved = false;
+    processing_input = !app_state.input_text.empty() && !paused;
+    update_search(); // Keep the query/options, discard obsolete matches.
+    if (!processing_input) {
+        async::cancel(analysis_task);
+        app_state.result.status = tr(paused ? i18n::Text::Invalid : i18n::Text::WaitingForInput);
+        if (paused) {
+            app_state.result.issue = tr(i18n::Text::InputTooLarge);
+            app_state.result.issue_detail = app_state.result.issue;
+        }
         request_full_repaint();
         return;
     }
-
-    if (!processing::exceeds_recommended_input_size(app_state.input_text.size())) {
-        app_state.oversized_input_approved = false;
-    } else if (!app_state.oversized_input_approved) {
-        async::cancel("zeus.process.input");
-        async::cancel("zeus.search.result");
-        reset_result_interaction_state();
-        app_state.result.detected_input_kind = zeus::ContentKind::Text;
-        app_state.result.output_kind = zeus::ContentKind::Text;
-        app_state.result.document = std::make_shared<zeus::HighlightedDocument>(
-            zeus::HighlightedDocument::plain(""));
-        app_state.result.csv.reset();
-        app_state.result.binary_data.reset();
-        app_state.result.binary_extension.clear();
-        app_state.result.image_preview_source.clear();
-        app_state.result.decode_chain.clear();
-        app_state.result.can_continue_decode = false;
-        app_state.result.status = tr(i18n::Text::Invalid);
-        app_state.result.issue = tr(i18n::Text::InputTooLarge);
-        app_state.result.issue_detail = app_state.result.issue;
-        app_state.search.active_match = 0;
-        app_state.search.document_matches.clear();
-        app_state.search.csv_matches.clear();
-        app_state.search.issue.clear();
-        app_state.search.issue_detail.clear();
-        request_full_repaint();
-        return;
-    }
-
+    // Keep the action strip stable until the new detection is published.
+    app_state.result.detected_input_kind = previous_kind;
     processing::AnalysisRequest request;
     request.input = app_state.input_text;
     request.action_id = app_state.processing_action_id;
@@ -474,13 +487,11 @@ void analyze_input(bool debounce) {
     request.csv_delimiter_index = app_state.csv.delimiter_index;
     request.first_row_header = app_state.csv.first_row_header;
 
-    app_state.result.status = debounce ? tr(i18n::Text::WaitingForInput) : tr(i18n::Text::Processing);
-    app_state.result.issue.clear();
-    app_state.result.issue_detail.clear();
+    app_state.result.status = tr(i18n::Text::Processing);
     core::platform::requestUiUpdate();
 
     async::restart(
-        "zeus.process.input",
+        analysis_task,
         [request = std::move(request), debounce](const async::CancelToken& token) {
             try {
                 if (debounce) {
@@ -502,6 +513,7 @@ void analyze_input(bool debounce) {
             }
         },
         [](const async::Result<processing::AnalysisResult>& completed) {
+            processing_input = false;
             if (!completed.ok) {
                 app_state.result.issue = tr(i18n::Text::Invalid);
                 app_state.result.issue_detail = completed.error.empty()
@@ -519,7 +531,7 @@ void analyze_input(bool debounce) {
             app_state.result.csv = payload.csv;
             app_state.result.binary_data = payload.process.binary_data;
             app_state.result.binary_extension = payload.process.binary_extension;
-            app_state.result.image_preview_source = payload.process.image_preview_source;
+            set_image_preview(payload.process.can_preview_image);
             const auto& result = payload.process;
             app_state.result.decode_chain = payload.decode_chain;
             app_state.result.can_continue_decode = payload.can_continue_decode;
@@ -581,7 +593,7 @@ void process_oversized_input() {
 }
 
 void continue_decode_one_layer() {
-    if (!app_state.result.can_continue_decode || !app_state.result.document) return;
+    if (processing_input || !app_state.result.can_continue_decode || !app_state.result.document) return;
     const std::string source = app_state.result.document->text();
     const std::string previous_chain = app_state.result.decode_chain;
     app_state.result.status = tr(i18n::Text::Processing);
@@ -589,8 +601,9 @@ void continue_decode_one_layer() {
     app_state.result.issue_detail.clear();
     core::platform::requestUiUpdate();
 
+    processing_input = true;
     async::restart(
-        "zeus.process.input",
+        analysis_task,
         [source, previous_chain](const async::CancelToken& token) {
             try {
                 if (token.canceled()) {
@@ -607,6 +620,7 @@ void continue_decode_one_layer() {
             }
         },
         [](const async::Result<processing::DecodeResult>& completed) {
+            processing_input = false;
             if (!completed.ok) {
                 app_state.result.issue = tr(i18n::Text::Invalid);
                 app_state.result.issue_detail = completed.error.empty()
@@ -634,7 +648,7 @@ void continue_decode_one_layer() {
             app_state.result.csv.reset();
             app_state.result.binary_data = payload.process.binary_data;
             app_state.result.binary_extension = payload.process.binary_extension;
-            app_state.result.image_preview_source = payload.process.image_preview_source;
+            set_image_preview(payload.process.can_preview_image);
             app_state.result.issue.clear();
             app_state.result.issue_detail.clear();
             app_state.result.status = app_state.result.decode_chain + " · " +
@@ -646,6 +660,7 @@ void continue_decode_one_layer() {
 }
 
 void move_match(int direction) {
+    if (processing_input) return;
     const std::size_t match_count = app_state.result.csv
         ? app_state.search.csv_matches.size()
         : app_state.search.document_matches.size();
@@ -701,6 +716,7 @@ static void copy_result_impl(bool selection_only) {
 }
 
 void copy_result(bool selection_only) {
+    if (processing_input) return;
     try {
         copy_result_impl(selection_only);
     } catch (const std::exception& exception) {
@@ -854,6 +870,7 @@ static void export_result_impl() {
 }
 
 void export_result() {
+    if (processing_input) return;
     try {
         export_result_impl();
     } catch (const std::exception& exception) {
@@ -864,8 +881,8 @@ void export_result() {
 }
 
 void compute_crypto_output(zeus::DigestAlgorithm algorithm) {
-    const bool use_result = app_state.crypto.message_source_index == 1 &&
-        (app_state.result.document || app_state.result.csv);
+    const bool use_result = app_state.crypto.message_source_index == 1;
+    if (use_result && !result_available()) return;
     std::string csv_message;
     const std::string* message = &app_state.input_text;
     if (use_result && app_state.result.binary_data) {
@@ -912,13 +929,17 @@ void compute_crypto_output(zeus::DigestAlgorithm algorithm) {
     } else if (zeus::digest_algorithm_is_checksum(algorithm)) {
         display += "\n\n⚠ " + std::string(tr(i18n::Text::ChecksumOnly));
     }
+    // This explicit result supersedes any queued automatic analysis.
+    async::cancel(analysis_task);
+    processing_input = false;
     reset_result_interaction_state();
+    app_state.result.output_kind = zeus::ContentKind::Text;
     app_state.result.document = std::make_shared<zeus::HighlightedDocument>(
         zeus::HighlightedDocument::plain(std::move(display)));
     app_state.result.csv.reset();
     app_state.result.binary_data.reset();
     app_state.result.binary_extension.clear();
-    app_state.result.image_preview_source.clear();
+    set_image_preview(false);
     app_state.result.can_continue_decode = false;
     app_state.result.decode_chain.clear();
     app_state.result.issue.clear();
@@ -926,7 +947,8 @@ void compute_crypto_output(zeus::DigestAlgorithm algorithm) {
     app_state.result.status = name + " · " +
         (use_result ? tr(i18n::Text::MessageResult) : tr(i18n::Text::MessageInput)) +
         " · Hex + Base64";
-    core::platform::requestUiUpdate();
+    update_search();
+    request_full_repaint();
 }
 
 

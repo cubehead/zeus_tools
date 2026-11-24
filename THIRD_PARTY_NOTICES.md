@@ -5,7 +5,7 @@ and its complete license text remain authoritative.
 
 | Component | Version/reference | License |
 | --- | --- | --- |
-| [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) | pinned commit `f2a3b72104bd946988f8ebe0a13dda956f3455ae` | Apache License 2.0 |
+| [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) | pinned commit `41e55aa58761e91b4d7fd21738133d8aaa873bcf` | Apache License 2.0 |
 | [pugixml](https://github.com/zeux/pugixml) | v1.15, commit `ee86beb30e4973f5feffe3ce63bfa4fbadf72f38` | MIT License |
 | [yaml-cpp](https://github.com/jbeder/yaml-cpp) | yaml-cpp-0.9.0, commit `56e3bb550c91fd7005566f19c079cb7a503223cf` | MIT License |
 | [toml++](https://github.com/marzer/tomlplusplus) | v3.4.0, commit `30172438cee64926dc41fdd9c11fb3ba5b2ba9de` | MIT License |

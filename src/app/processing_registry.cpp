@@ -46,6 +46,12 @@ const std::vector<Action> kActions = {
     {Mode::HexDecode, Kind::HexEncoded, Label::Decode, 64.0f},
     {Mode::Auto, Kind::UnicodeEscaped, Label::Decode, 64.0f},
     {Mode::Timestamp, Kind::Text, Label::UnixTime, 56.0f, false, true},
+    {Mode::NumberBinary, Kind::Number, Label::NumberBinary, 64.0f, false, false, false, true},
+    {Mode::NumberDecimal, Kind::Number, Label::NumberDecimal, 64.0f, false, false, false, true},
+    {Mode::NumberHex, Kind::Number, Label::NumberHex, 64.0f, false, false, false, true},
+    {Mode::Swap16, Kind::Number, Label::Swap16, 84.0f, false, false, false, true},
+    {Mode::Swap32, Kind::Number, Label::Swap32, 84.0f, false, false, false, true},
+    {Mode::Swap64, Kind::Number, Label::Swap64, 84.0f, false, false, false, true},
     {Mode::Base64Encode, Kind::Text, Label::Base64Encode, 104.0f, true},
     {Mode::UrlEncode, Kind::Text, Label::UrlEncode, 98.0f, true},
     {Mode::HtmlEntityEncode, Kind::Text, Label::HtmlEncode, 94.0f, true},
@@ -68,6 +74,7 @@ const std::vector<InputTypeDefinition> kInputTypes = {
     {"url", Mode::UrlDecode, Kind::UrlEncoded},
     {"unicode", Mode::UnicodeDecode, Kind::UnicodeEscaped},
     {"text", Mode::Text, Kind::Text},
+    {"hex", Mode::HexDecode, Kind::HexEncoded},
 };
 
 using Syntax = DocumentSyntax;
@@ -89,6 +96,7 @@ constexpr std::array<ContentDefinition, static_cast<std::size_t>(Kind::Count)>
         {Kind::UnicodeEscaped, "Unicode Escape", "Unicode", ".txt", Syntax::Plain},
         {Kind::Csv, "CSV", "CSV", ".tsv", Syntax::Plain},
         {Kind::Text, "Text", "Text", ".txt", Syntax::Plain},
+        {Kind::Number, "Number", "Number", ".txt", Syntax::Plain},
     }};
 
 constexpr bool content_definitions_are_complete() {
@@ -105,7 +113,9 @@ static_assert(content_definitions_are_complete(),
 
 bool action_applies(const Action& action, Kind kind, std::string_view input) {
     if (action.common) return kind != Kind::Empty;
-    if (action.timestamp_candidate) return zeus::looks_like_unix_timestamp(input);
+    if (action.timestamp_candidate) return (kind == Kind::Number || kind == Kind::Text) &&
+        zeus::looks_like_unix_timestamp(input);
+    if (action.integer_candidate) return kind == Kind::Number && zeus::looks_like_integer(input);
     return action.input_kind == kind;
 }
 

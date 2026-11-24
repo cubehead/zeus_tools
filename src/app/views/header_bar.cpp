@@ -62,6 +62,7 @@ void build_header_bar(eui::Ui& ui, const ViewContext& context) {
                 .build();
 
             components::button(ui, "header.export")
+                .disabled(!result_available())
                 .size(42.0f, 38.0f)
                 .text("")
                 .icon(0xF56E)

@@ -59,27 +59,53 @@ std::string trim_ascii(const std::string& input) {
     return first < last ? std::string(first, last) : std::string{};
 }
 
-bool parse_timestamp(std::string_view input, std::int64_t& milliseconds) {
-    while (!input.empty() &&
-           std::isspace(static_cast<unsigned char>(input.front())) != 0) {
-        input.remove_prefix(1);
-    }
-    while (!input.empty() &&
-           std::isspace(static_cast<unsigned char>(input.back())) != 0) {
-        input.remove_suffix(1);
-    }
-    const std::string_view trimmed = input;
-    if (trimmed.size() != 10 && trimmed.size() != 13) return false;
-    if (!std::all_of(trimmed.begin(), trimmed.end(), [](unsigned char ch) {
-            return std::isdigit(ch) != 0;
-        })) return false;
+struct ParsedTimestamp {
     std::int64_t raw = 0;
-    const auto converted = std::from_chars(
-        trimmed.data(), trimmed.data() + trimmed.size(), raw);
-    if (converted.ec != std::errc{} ||
-        converted.ptr != trimmed.data() + trimmed.size()) return false;
-    milliseconds = trimmed.size() == 10 ? raw * 1000 : raw;
-    return true;
+    std::int64_t scale = 1;
+    int precision = 3;
+    const char* unit = "s";
+    bool explicit_unit = false;
+};
+
+bool parse_timestamp(std::string_view input, ParsedTimestamp& parsed) {
+    while (!input.empty() && std::isspace(static_cast<unsigned char>(input.front())))
+        input.remove_prefix(1);
+    while (!input.empty() && std::isspace(static_cast<unsigned char>(input.back())))
+        input.remove_suffix(1);
+    if (input.empty() || input.size() > 32) return false;
+    for (const auto unit : {"ns", "us", "ms", "s"}) {
+        const std::string_view suffix(unit);
+        if (input.size() >= suffix.size() && input.substr(input.size() - suffix.size()) == suffix) {
+            parsed.explicit_unit = true;
+            parsed.unit = unit;
+            parsed.scale = suffix == "ns" ? 1000000000 : suffix == "us" ? 1000000 :
+                           suffix == "ms" ? 1000 : 1;
+            parsed.precision = suffix == "ns" ? 9 : suffix == "us" ? 6 : 3;
+            input.remove_suffix(suffix.size());
+            while (!input.empty() && std::isspace(static_cast<unsigned char>(input.back())))
+                input.remove_suffix(1);
+            break;
+        }
+    }
+    if (input.empty()) return false;
+    if (input.front() == '+') {
+        input.remove_prefix(1);
+        if (input.empty() || input.front() == '-') return false;
+    }
+    const auto digits = !input.empty() && input.front() == '-' ? input.substr(1) : input;
+    if (digits.empty() || !std::all_of(digits.begin(), digits.end(),
+        [](char ch) { return ch >= '0' && ch <= '9'; })) return false;
+    const auto converted = std::from_chars(input.data(), input.data() + input.size(), parsed.raw);
+    if (converted.ec != std::errc{} || converted.ptr != input.data() + input.size()) return false;
+    if (!parsed.explicit_unit) {
+        if (digits.size() <= 10) { parsed.scale = 1; parsed.unit = "s"; }
+        else if (digits.size() == 13) { parsed.scale = 1000; parsed.unit = "ms"; }
+        else if (digits.size() == 16) { parsed.scale = 1000000; parsed.unit = "us"; parsed.precision = 6; }
+        else if (digits.size() == 19) { parsed.scale = 1000000000; parsed.unit = "ns"; parsed.precision = 9; }
+        else return false;
+    }
+    const auto seconds = parsed.raw / parsed.scale - (parsed.raw % parsed.scale < 0 ? 1 : 0);
+    return seconds >= -62135596800LL && seconds <= 253402300799LL;
 }
 
 bool safe_gmtime(std::time_t value, std::tm& output) {
@@ -224,34 +250,51 @@ bool looks_like_hex_encoding(const std::string& input) {
 }
 
 bool looks_like_unix_timestamp(std::string_view input) {
-    std::int64_t ignored = 0;
-    return parse_timestamp(input, ignored);
+    ParsedTimestamp parsed;
+    return parse_timestamp(input, parsed);
 }
 
 FormatResult format_unix_timestamp(const std::string& input) {
-    std::int64_t milliseconds = 0;
-    if (!parse_timestamp(input, milliseconds)) {
-        return {false, {}, issue("INVALID_TIMESTAMP", "Unix timestamp must contain exactly 10 seconds digits or 13 milliseconds digits")};
+    ParsedTimestamp parsed;
+    if (!parse_timestamp(input, parsed)) {
+        return {false, {}, issue("INVALID_TIMESTAMP", "Invalid or ambiguous timestamp; specify s, ms, us or ns")};
     }
-    const std::int64_t seconds = milliseconds / 1000;
-    const int millisecond_part = static_cast<int>(milliseconds % 1000);
-    if (seconds < static_cast<std::int64_t>(std::numeric_limits<std::time_t>::min()) ||
-        seconds > static_cast<std::int64_t>(std::numeric_limits<std::time_t>::max())) {
-        return {false, {}, issue("TIMESTAMP_RANGE", "Unix timestamp is outside the platform time range")};
-    }
-    const std::time_t time = static_cast<std::time_t>(seconds);
+    std::int64_t seconds = parsed.raw / parsed.scale;
+    std::int64_t fraction = parsed.raw % parsed.scale;
+    if (fraction < 0) { --seconds; fraction += parsed.scale; }
+    if (parsed.scale == 1) fraction = 0;
+    const auto time = static_cast<std::time_t>(seconds);
     std::tm utc{};
     std::tm local{};
-    if (!safe_gmtime(time, utc) || !safe_localtime(time, local)) {
-        return {false, {}, issue("TIMESTAMP_RANGE", "Unix timestamp could not be converted on this platform")};
+    // Gregorian calendars repeat every 400 years. Normalize for Windows CRT,
+    // which does not accept negative Unix times, then restore the calendar year.
+    constexpr std::int64_t cycle = 146097LL * 86400;
+    std::int64_t normalized = seconds;
+    int year_adjustment = 0;
+    while (normalized < 0) { normalized += cycle; year_adjustment -= 400; }
+    while (normalized >= cycle) { normalized -= cycle; year_adjustment += 400; }
+    if (!safe_gmtime(static_cast<std::time_t>(normalized), utc)) {
+        return {false, {}, issue("TIMESTAMP_RANGE", "Timestamp is outside the supported calendar range")};
     }
+    utc.tm_year += year_adjustment;
+    const bool has_local = safe_localtime(time, local);
     std::ostringstream output;
-    output << "Unix seconds: " << seconds << '\n'
-           << "Unix milliseconds: " << milliseconds << '\n'
-           << "UTC: " << std::put_time(&utc, "%Y-%m-%dT%H:%M:%S") << '.'
-           << std::setw(3) << std::setfill('0') << millisecond_part << "Z\n"
-           << "Local: " << std::put_time(&local, "%Y-%m-%d %H:%M:%S") << '.'
-           << std::setw(3) << std::setfill('0') << millisecond_part;
+    output << "Input unit: " << parsed.unit
+           << (parsed.explicit_unit ? " (explicit)" : " (inferred)") << '\n'
+           << "Unix seconds: " << seconds << '\n';
+    if (parsed.scale <= 1000) {
+        output << "Unix milliseconds: " << seconds * 1000 +
+            (parsed.scale == 1000 ? fraction : 0) << '\n';
+    }
+    output << "UTC: " << std::put_time(&utc, "%Y-%m-%dT%H:%M:%S") << '.'
+           << std::setw(parsed.precision) << std::setfill('0') << fraction << "Z\n";
+    if (has_local) {
+        output << "Local: " << std::put_time(&local, "%Y-%m-%d %H:%M:%S") << '.'
+               << std::setw(parsed.precision) << std::setfill('0') << fraction
+               << ' ' << std::put_time(&local, "%z (%Z)");
+    } else {
+        output << "Local: unavailable for this date on this platform";
+    }
     return {true, output.str(), {}};
 }
 

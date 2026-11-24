@@ -61,7 +61,7 @@ foreach ($relativePath in $requiredFiles) {
 $cmakeLists = Get-Content -LiteralPath (Join-Path $projectRoot 'CMakeLists.txt') -Raw -Encoding utf8
 $thirdPartyNotices = Get-Content -LiteralPath (Join-Path $projectRoot 'THIRD_PARTY_NOTICES.md') -Raw -Encoding utf8
 $dependencyRevisions = @(
-    'f2a3b72104bd946988f8ebe0a13dda956f3455ae',
+    '41e55aa58761e91b4d7fd21738133d8aaa873bcf',
     'ee86beb30e4973f5feffe3ce63bfa4fbadf72f38',
     '56e3bb550c91fd7005566f19c079cb7a503223cf',
     '30172438cee64926dc41fdd9c11fb3ba5b2ba9de'

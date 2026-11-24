@@ -111,10 +111,8 @@ AnalysisResult analyze(const AnalysisRequest& request) {
     output.process = action_mode == zeus::ProcessingMode::Auto
         ? std::move(base_result) : zeus::process_text(action_source, action_mode);
 
-    const bool csv_requested = override_mode == zeus::ProcessingMode::Csv ||
-        action_mode == zeus::ProcessingMode::Csv;
     const bool converted_to_csv = action_mode == zeus::ProcessingMode::JsonToCsv;
-    if (csv_requested || output.process.output_kind == zeus::ContentKind::Csv) {
+    if (output.process.ok && output.process.output_kind == zeus::ContentKind::Csv) {
         // Parse user CSV from the original text. process_text normalizes a
         // detected CSV to TSV, so parsing output.process.value with the user's
         // comma/semicolon choice would incorrectly reject a valid table.

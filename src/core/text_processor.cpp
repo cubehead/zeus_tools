@@ -592,8 +592,8 @@ ProcessResult decoded_result(
     ProcessResult result;
     result.detected = source_kind;
     result.decoded = true;
-    const auto json = format_json(decoded, 2);
     const BinaryFormat binary_format = detect_binary_format(decoded);
+    const auto json = binary_format.label ? FormatResult{} : format_json(decoded, 2);
     if (json.ok) {
         result.output_kind = ContentKind::Json;
         result.label = std::string(source_label) + " → JSON";
@@ -610,9 +610,7 @@ ProcessResult decoded_result(
         result.binary_extension = binary_format.extension;
         if (data_url && safe_preview_dimensions(binary_format) &&
             (result.binary_extension == ".png" || result.binary_extension == ".jpg")) {
-            const char* mime = result.binary_extension == ".png" ? "image/png" : "image/jpeg";
-            result.image_preview_source = std::string("data:") + mime + ";base64," +
-                encode_base64(*result.binary_data);
+            result.can_preview_image = true;
         }
         result.value = binary_summary(*result.binary_data, binary_format);
     }
@@ -685,6 +683,17 @@ ProcessResult run_text_transform(
                 return static_cast<char>(mode == ProcessingMode::Upper
                     ? std::toupper(ch) : std::tolower(ch));
             });
+    } else if (mode == ProcessingMode::NumberBinary || mode == ProcessingMode::NumberDecimal ||
+               mode == ProcessingMode::NumberHex || mode == ProcessingMode::Swap16 ||
+               mode == ProcessingMode::Swap32 || mode == ProcessingMode::Swap64) {
+        const unsigned base = mode == ProcessingMode::NumberBinary ? 2
+            : mode == ProcessingMode::NumberDecimal ? 10 : 16;
+        const unsigned width = mode == ProcessingMode::Swap16 ? 16
+            : mode == ProcessingMode::Swap32 ? 32 : mode == ProcessingMode::Swap64 ? 64 : 0;
+        const auto converted = convert_integer(input, base, width);
+        if (!converted.ok) return format_failure(ContentKind::Text, converted, input);
+        result.label = width ? "Byte Swap " + std::to_string(width) : "Base " + std::to_string(base);
+        result.value = converted.value;
     } else if (mode == ProcessingMode::Timestamp) {
         const auto converted = format_unix_timestamp(input);
         if (!converted.ok) {
@@ -995,6 +1004,12 @@ constexpr std::array<ProcessorRegistration,
     {ProcessingMode::UnicodeDecode, "unicode.unescape", run_codec_processor},
     {ProcessingMode::UnicodeEncode, "unicode.escape", run_text_transform},
     {ProcessingMode::Timestamp, "timestamp.inspect", run_text_transform},
+    {ProcessingMode::NumberBinary, "number.binary", run_text_transform},
+    {ProcessingMode::NumberDecimal, "number.decimal", run_text_transform},
+    {ProcessingMode::NumberHex, "number.hex", run_text_transform},
+    {ProcessingMode::Swap16, "number.swap16", run_text_transform},
+    {ProcessingMode::Swap32, "number.swap32", run_text_transform},
+    {ProcessingMode::Swap64, "number.swap64", run_text_transform},
 }};
 
 constexpr bool processor_modes_are_complete() {
@@ -1042,6 +1057,24 @@ const ProcessorRegistration* find_processor(ProcessingMode mode) {
 }
 
 ProcessResult detect_automatically(const std::string& input, const std::string& trimmed) {
+    // A valid explicit envelope is unambiguous. Avoid running the complete
+    // payload through YAML, CSV, URL and other heuristics before decoding it.
+    if (ascii_iequals(std::string_view(trimmed).substr(0, 5), "data:")) {
+        std::string bytes;
+        bool data_url = false;
+        if (decode_base64(trimmed, bytes, &data_url) && data_url)
+            return decoded_result(ContentKind::Base64, "Base64 Data URL", std::move(bytes), true);
+    }
+    // Whole integers are more useful as numbers than as scalar JSON documents.
+    // Explicit JSON mode and numbers inside structured documents remain JSON.
+    if (looks_like_integer(trimmed)) {
+        ProcessResult result;
+        result.detected = ContentKind::Number;
+        result.output_kind = ContentKind::Number;
+        result.label = "Number";
+        result.value = trimmed;
+        return result;
+    }
     const auto json = format_json(input, 2);
     if (json.ok) {
         std::string unescaped;
@@ -1204,6 +1237,7 @@ const char* content_kind_name(ContentKind kind) {
     case ContentKind::UnicodeEscaped: return "Unicode Escape";
     case ContentKind::Csv: return "CSV";
     case ContentKind::Text: return "Text";
+    case ContentKind::Number: return "Number";
     case ContentKind::Count: return "Text";
     }
     return "Text";

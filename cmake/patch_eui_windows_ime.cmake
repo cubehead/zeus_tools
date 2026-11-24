@@ -2,7 +2,7 @@ if(NOT DEFINED SOURCE_DIR OR NOT IS_DIRECTORY "${SOURCE_DIR}")
     message(FATAL_ERROR "SOURCE_DIR must point to an EUI-NEO checkout")
 endif()
 
-set(path "${SOURCE_DIR}/core/input/input_state.h")
+set(path "${SOURCE_DIR}/core/window/window_input_backend.cpp")
 if(NOT EXISTS "${path}")
     message(FATAL_ERROR "EUI Windows IME patch target is missing: ${path}")
 endif()
@@ -10,7 +10,7 @@ endif()
 file(READ "${path}" contents)
 set(before
 "glfwSetCharCallback(glfwWindow, [](GLFWwindow* currentWindow, unsigned int codepoint) {
-        detail::InputQueue& queue = detail::inputQueue(currentWindow);")
+        core::detail::InputQueue& queue = core::detail::inputQueue(currentWindow);")
 set(after
 "glfwSetCharCallback(glfwWindow, [](GLFWwindow* currentWindow, unsigned int codepoint) {
 #if defined(_WIN32)
@@ -24,7 +24,7 @@ set(after
             return;
         }
 #endif
-        detail::InputQueue& queue = detail::inputQueue(currentWindow);")
+        core::detail::InputQueue& queue = core::detail::inputQueue(currentWindow);")
 
 string(FIND "${contents}" "${after}" already_patched)
 if(NOT already_patched EQUAL -1)

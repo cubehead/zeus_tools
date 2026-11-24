@@ -254,27 +254,35 @@ public:
                             core::platform::requestUiUpdate();
                         }
                     })
-                    .onTextInput([vertical_scroll, horizontal_scroll, selected_row,
+                    .onKeyEvent([vertical_scroll, horizontal_scroll, selected_row,
                                   selected_column, on_copy, document, header_rows,
                                   column_count, row_height, column_width, body_height,
                                   body_width, max_vertical, max_horizontal](
-                                     const core::KeyboardEvent& event) {
+                                     const core::KeyEvent& event) {
+                        if (!event.isDown()) return false;
+                        const auto key = event.key;
+                        if (event.modifiers.shortcut() && key == core::InputKey::C) {
+                            if (on_copy) on_copy();
+                            return true;
+                        }
+                        if (key != core::InputKey::Up && key != core::InputKey::Down &&
+                            key != core::InputKey::Left && key != core::InputKey::Right &&
+                            key != core::InputKey::Home && key != core::InputKey::End) return false;
                         const bool had_selection = *selected_row < document->rows.size() &&
                             *selected_column < column_count;
                         std::size_t row = had_selection ? *selected_row : 0;
                         std::size_t column = had_selection ? *selected_column : 0;
                         const std::size_t old_row = row;
                         const std::size_t old_column = column;
-                        if (event.up && row > 0) --row;
-                        if (event.down && row + 1 < document->rows.size()) ++row;
-                        if (event.left && column > 0) --column;
-                        if (event.right && column + 1 < column_count) ++column;
-                        if (event.home) column = 0;
-                        if (event.end) column = column_count - 1;
+                        if ((event.key == core::InputKey::Up) && row > 0) --row;
+                        if ((event.key == core::InputKey::Down) && row + 1 < document->rows.size()) ++row;
+                        if ((event.key == core::InputKey::Left) && column > 0) --column;
+                        if ((event.key == core::InputKey::Right) && column + 1 < column_count) ++column;
+                        if ((event.key == core::InputKey::Home)) column = 0;
+                        if ((event.key == core::InputKey::End)) column = column_count - 1;
                         const bool changed = !had_selection || row != old_row || column != old_column;
                         if (!changed) {
-                            if (event.copy && on_copy) on_copy();
-                            return;
+                            return true;
                         }
                         *selected_row = row;
                         *selected_column = column;
@@ -293,19 +301,9 @@ public:
                         }
                         *vertical_scroll = std::clamp(*vertical_scroll, 0.0f, max_vertical);
                         *horizontal_scroll = std::clamp(*horizontal_scroll, 0.0f, max_horizontal);
-                        if (event.copy && on_copy) on_copy();
                         core::platform::requestUiUpdate();
+                        return true;
                     }).build();
-
-                if (ui_.isFocused(id_ + ".interaction")) {
-                    ui_.rect(id_ + ".focus")
-                        .size(width_, height_)
-                        .color({0.0f, 0.0f, 0.0f, 0.0f})
-                        .border(2.0f, tokens_.primary)
-                        .radius(6.0f)
-                        .zIndex(900)
-                        .build();
-                }
 
                 if (max_vertical > 0.0f) {
                     const float thumb_height = std::max(22.0f, body_height * body_height / content_height);

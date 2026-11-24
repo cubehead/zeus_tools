@@ -135,6 +135,7 @@ void build_search_bar(eui::Ui& ui, const ViewContext& context) {
                 .build();
 
             components::button(ui, "bottom.previous")
+                .disabled(analysis_pending() || total_matches == 0)
                 .size(34.0f, 34.0f)
                 .text("↑")
                 .fontSize(fonts::button_size(19.0f))
@@ -143,6 +144,7 @@ void build_search_bar(eui::Ui& ui, const ViewContext& context) {
                 .build();
 
             components::button(ui, "bottom.next")
+                .disabled(analysis_pending() || total_matches == 0)
                 .size(34.0f, 34.0f)
                 .text("↓")
                 .fontSize(fonts::button_size(19.0f))
@@ -160,6 +162,7 @@ void build_search_bar(eui::Ui& ui, const ViewContext& context) {
                 .build();
 
             components::button(ui, "bottom.copy")
+                .disabled(!result_available())
                 .size(116.0f, 34.0f)
                 .text((app_state.result.csv ? !csv_cell_selected : app_state.result.selection.empty())
                     ? tr(i18n::Text::CopyAll)

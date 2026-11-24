@@ -19,7 +19,7 @@ option(ZEUS_BUILD_CLI "Build the Zeus Tools command-line pipeline" ON)
 option(ZEUS_BUILD_TESTS "Build Zeus core tests" ON)
 option(ZEUS_ENABLE_PACKAGING "Configure native application bundles and CPack packages" OFF)
 option(ZEUS_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
-set(ZEUS_EUI_NEO_SOURCE_DIR "" CACHE PATH "Path to an existing EUI-NEO v0.5.3 checkout")
+set(ZEUS_EUI_NEO_SOURCE_DIR "" CACHE PATH "Path to an existing EUI-NEO v0.6.5 checkout")
 set(ZEUS_APP_IDENTIFIER "io.github.zeustools.app" CACHE STRING "macOS application bundle identifier")
 set(ZEUS_BUILD_NUMBER "4" CACHE STRING "Numeric platform build number")
 set(ZEUS_MACOS_MIN_VERSION "12.0" CACHE STRING "Minimum supported macOS version")
@@ -93,6 +93,7 @@ add_library(zeus_core
     src/core/crypto_service.cpp
     src/core/csv_document.cpp
     src/core/developer_tools.cpp
+    src/core/number_tools.cpp
     src/core/ini_formatter.cpp
     src/core/json_formatter.cpp
     src/core/locale_preference.cpp
@@ -145,6 +146,8 @@ else()
 endif()
 
 if(ZEUS_BUILD_APP)
+    file(GLOB ZEUS_EUI_PATCH_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_eui_*.cmake")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ZEUS_EUI_PATCH_SCRIPTS})
     set(EUI_BUILD_APPS OFF CACHE BOOL "" FORCE)
     set(EUI_BUILD_USER_APPS OFF CACHE BOOL "" FORCE)
     set(EUI_BUILD_TEST_FIXTURES OFF CACHE BOOL "" FORCE)
@@ -159,7 +162,7 @@ if(ZEUS_BUILD_APP)
         FetchContent_Declare(
             eui_neo
             GIT_REPOSITORY https://github.com/sudoevolve/EUI-NEO.git
-            GIT_TAG f2a3b72104bd946988f8ebe0a13dda956f3455ae
+            GIT_TAG 41e55aa58761e91b4d7fd21738133d8aaa873bcf
             GIT_SHALLOW TRUE
         )
         FetchContent_MakeAvailable(eui_neo)
@@ -167,8 +170,21 @@ if(ZEUS_BUILD_APP)
         set(ZEUS_EUI_SOURCE_ROOT "${eui_neo_SOURCE_DIR}")
     endif()
 
-    # Apply small, idempotent EUI-NEO v0.5.3 compatibility patches for native
+    execute_process(
+        COMMAND ${CMAKE_COMMAND}
+                -DSOURCE_DIR=${ZEUS_EUI_SOURCE_ROOT}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_eui_compose_repaint.cmake
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+
+    # Apply small, idempotent EUI-NEO compatibility patches for native
     # interaction, rendering and desktop integration behavior used by the app.
+    execute_process(
+        COMMAND ${CMAKE_COMMAND}
+                -DSOURCE_DIR=${ZEUS_EUI_SOURCE_ROOT}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_eui_first_frame_callback.cmake
+        COMMAND_ERROR_IS_FATAL ANY
+    )
     execute_process(
         COMMAND ${CMAKE_COMMAND}
                 -DSOURCE_DIR=${ZEUS_EUI_SOURCE_ROOT}
@@ -199,15 +215,7 @@ if(ZEUS_BUILD_APP)
         message(FATAL_ERROR "Failed to add input-selection callbacks to EUI-NEO")
     endif()
 
-    execute_process(
-        COMMAND ${CMAKE_COMMAND}
-                -DSOURCE_DIR=${ZEUS_EUI_SOURCE_ROOT}
-                -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_eui_keyboard_navigation.cmake
-        RESULT_VARIABLE ZEUS_EUI_KEYBOARD_NAVIGATION_PATCH_RESULT
-    )
-    if(NOT ZEUS_EUI_KEYBOARD_NAVIGATION_PATCH_RESULT EQUAL 0)
-        message(FATAL_ERROR "Failed to add keyboard navigation to EUI-NEO")
-    endif()
+    # EUI 0.6.5 provides native focus navigation and keyboard activation.
 
     execute_process(
         COMMAND ${CMAKE_COMMAND}
@@ -260,7 +268,6 @@ if(ZEUS_BUILD_APP)
     endif()
 
     set(ZEUS_APP_SOURCES
-        "${ZEUS_EUI_APP_MAIN}"
         src/app/accessibility.cpp
         src/app/app.cpp
         src/app/app_controller.cpp
@@ -327,7 +334,15 @@ if(ZEUS_BUILD_APP)
         target_link_libraries(zeus_tools PRIVATE
             "-framework AppKit" "-framework CoreText" "-framework CoreFoundation")
     endif()
+    # Zeus already supplies its own Windows icon/version resource. EUI 0.6.5
+    # now attaches its default icon through configure_app; do not link both.
+    get_property(ZEUS_SAVED_EUI_ICON GLOBAL PROPERTY EUI_NEO_APP_ICON_RESOURCE)
+    get_property(ZEUS_SAVED_EUI_ASSETS GLOBAL PROPERTY EUI_NEO_APP_ASSETS_DIR)
+    set_property(GLOBAL PROPERTY EUI_NEO_APP_ICON_RESOURCE "")
+    set_property(GLOBAL PROPERTY EUI_NEO_APP_ASSETS_DIR "")
     eui_neo_configure_app(zeus_tools)
+    set_property(GLOBAL PROPERTY EUI_NEO_APP_ICON_RESOURCE "${ZEUS_SAVED_EUI_ICON}")
+    set_property(GLOBAL PROPERTY EUI_NEO_APP_ASSETS_DIR "${ZEUS_SAVED_EUI_ASSETS}")
     target_compile_definitions(zeus_tools PRIVATE
         ZEUS_APP_VERSION="${PROJECT_VERSION}"
         ZEUS_APP_BUILD_NUMBER="${ZEUS_BUILD_NUMBER}")
@@ -412,6 +427,11 @@ if(ZEUS_BUILD_TESTS)
     add_test(NAME zeus_app_processing_tests COMMAND zeus_app_processing_tests)
 
     if(ZEUS_BUILD_APP)
+        add_executable(zeus_result_lifecycle_tests tests/result_lifecycle_tests.cpp
+            src/app/app_controller.cpp src/app/i18n.cpp
+            src/platform/file_dialog_fallback.cpp src/platform/system_theme_fallback.cpp)
+        target_link_libraries(zeus_result_lifecycle_tests PRIVATE zeus_app_processing eui_neo)
+        add_test(NAME zeus_result_lifecycle_tests COMMAND zeus_result_lifecycle_tests)
         add_executable(zeus_data_image_tests tests/data_image_tests.cpp)
         target_link_libraries(zeus_data_image_tests PRIVATE eui_neo)
         add_test(NAME zeus_data_image_tests COMMAND zeus_data_image_tests)

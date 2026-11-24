@@ -2,12 +2,13 @@
 
 ## 当前阶段
 
-项目已发布 `v0.2.1` Alpha，当前处于 0.2.x 跨平台稳定化阶段。已落地能力如下：
+项目当前版本为 `v1.0.0`，工作区正在进行组件升级与功能完善。已落地能力如下：
 
 当前实现与完整产品基线之间的差距统一记录在根目录 README 的
-“Alpha limitations”及[发布检查清单](./release-checklist.md)，本节只描述已落地能力。
+限制说明及[发布检查清单](./release-checklist.md)，本节只描述已落地能力。
 
-- EUI-NEO v0.5.3 应用骨架。
+- EUI-NEO v0.6.5 应用骨架。
+
 - 上方多行原始输入。
 - 严格 JSON 格式化及行列错误信息。
 - MongoDB Shell/BSON 使用独立的非执行转换器：完整输入必须是 JSON 结构，只替换
@@ -24,7 +25,7 @@
   选项限制为 `i/m/s/u/x` 并排序，重复项和 `g` 会返回稳定错误码。
   `BSONRegExp` 同样只做词法转换，接受 BSON 的 `i/l/m/s/u/x` 选项并排序。
   `HexData` 要求完整偶数位十六进制字节，不沿用 mongosh 遇到非法字符时静默截断的行为；
-  转换结果与普通 Base64 编码及图片 Data URL 共用同一个字节编码器。
+  转换结果与普通 Base64 编码共用同一个字节编码器。
   当前 mongosh 二进制回显使用的 `Binary.createFromBase64` 及手动
   `Binary.createFromHexString` 也会进入同一严格 `$binary` 转换路径。
   ObjectId Base64 工厂必须解码为 12 字节，Hex 工厂必须为 24 位；输出统一转为
@@ -33,7 +34,7 @@
 - YAML 保守自动识别、规范化、错误行列和 token 高亮；首版采用单文档安全子集，限制 10 MB、128 层和 10 万节点，并拒绝 Directive、Tag、Anchor/Alias。
 - TOML 使用固定版本 toml++ 严格解析、规范化、行列错误、专用高亮和章节折叠，支持 JSON 双向转换；JSON `null` 等无 TOML 等价物会明确失败。
 - INI/Properties 保守识别和格式化，转换 JSON 时所有值保持字符串；重复键直接报错，避免静默覆盖。
-- HTML Entity 与 Hex 支持手动编码和明确特征下的自动解码；纯哈希不按 Hex 自动处理。Unix 时间只对完整 10/13 位数字显示候选操作。
+- HTML Entity 与 Hex 支持手动编码和明确特征下的自动解码；纯哈希不按 Hex 自动处理。整数和时间戳的单位、范围与字节序规则见[数字工具](number-tools.md)。
 - JSON → YAML、YAML → JSON 类型安全转换，以及 JSON ↔ XML 转换。JSON → XML 使用固定映射：数组项使用 `<item>`，非法元素键名使用 `<entry key="…">`；XML → JSON 保留根节点，属性使用 `@` 前缀，元素文本使用 `#text`，同名子节点转为数组，混合内容按顺序写入 `#content`。
 - JSON Escape/Unescape 动态操作：普通 JSON 提供 Escape；合法 JSON 字符串内嵌 JSON，或 `{\"key\":...}` 原始转义形式会自动识别、仅反转义一层并格式化。
 - JSON → CSV：对象数组合并字段为表头，缺失值留空；嵌套结构以紧凑 JSON 单元格保存并按 CSV 规则转义，结果直接进入 Table 预览。
@@ -58,6 +59,8 @@
   但拒绝在同一输入内混用两套字母表；空白、合法省略填充与尾部位仍按规范校验。
 - Base64 Data URL 仅在元数据最后一个标记为 `;base64` 时识别，文本和二进制均只
   自动解码一层；非 Base64 Data URL 保持普通文本，二进制继续使用魔数预览与导出。
+  PNG/JPEG 预览在后台直接读取可导出的原始字节，不再构造第二份 Base64 字符串；
+  绘制时只传递本次预览的标识，像素就绪后原位替换占位提示。
 - CSV 自动分隔符检测（逗号、Tab、分号、竖线）、手动分隔符覆盖、RFC 风格引号/多行字段解析、Table 预览和 TSV 复制。
 - CSV 专用只读虚拟表格：支持“首行为表头”开关；关闭时生成 Column 1/2… 列名并把首行作为数据。表格仅组合当前可见的行列，支持横纵滚动、单元格点击选择、单元格复制，以及搜索后定位并高亮具体行列。
 - 原文和只读结果之间的上下文操作带：类型、默认动作、类型专属动作、通用动作依次排列；类型专属 Decode 与通用 Encode 使用独立稳定 ID。
@@ -203,6 +206,26 @@ GUI/CLI、图标、系统依赖、运行时资源和许可证。EUI OpenGL 后�
 “压缩”按钮也能执行。文本变化只发送 value 通知，结构或尺寸变化才发送 layout 通知，
 避免实时格式化时打断屏幕阅读器当前位置。仍需实际开启 VoiceOver 做最终连续导航复验。
 
+
+### EUI 0.6.5 接入说明
+
+当前 macOS 构建已实测数字与手动 JSON 操作切换、展开菜单时切换主题，以及
+PNG 预览切回文本；这些路径未复现局部残影。输入控件回归测试覆盖组合态回车、
+候选仅提交一次及普通回车换行。新版系统拼音的空格选词和候选窗相对光标位置
+尚未完成端到端确认；上文的历史验证不替代本次复验。
+
+- 结果文本和 CSV 使用 `onKeyEvent(KeyEvent)`，文本编辑保留独立的
+  `TextInputEvent` 通道；Tab 导航、按键激活和焦点框使用框架实现。
+- 快捷键、分页输入的选区/撤销回调、文件拖放、Windows IME、Data URL 图片和
+  macOS AX 桥接通过 `cmake/patch_eui_*.cmake` 保留；补丁要求匹配固定版本，
+  不匹配时配置直接失败。旧键盘导航补丁已移除。
+- 每次状态驱动的 compose 完成后请求完整缓存重绘，主窗口与子窗口共用该策略；
+  不是在空闲状态持续刷新。OpenGL 后备缓冲区仍采用保守同步。
+- 首帧显示回调通过 `std::exchange` 清空后执行，避免部分标准库的
+  `std::function` 移动后仍可调用而导致窗口反复显示/抢占焦点。
+- `eui_neo_configure_app` 由新版负责添加入口源文件；禁用其默认图标与演示资源
+  注入，继续使用 Zeus 自己的 Windows 资源和最小运行资源集。
+
 ## Windows 11 原生验证
 
 2026-08-17 在 Windows 11 专业版 x64（build 26200）完成以下验证：
@@ -245,7 +268,7 @@ Visual Studio 2022/MSVC Release 测试 5/5 通过；MSVC 使用 Visual Studio �
 - CMake 3.20+
 - C++17 编译器
 - Ninja（使用 presets 时）
-- EUI-NEO v0.5.3（固定提交 `f2a3b721…`）
+- EUI-NEO v0.6.5（固定提交 `41e55aa5…`）
 - pugixml v1.15（固定提交 `ee86beb3…`；MIT）
 - yaml-cpp 0.9.0（固定提交 `56e3bb55…`；MIT）
 - toml++ v3.4.0（固定提交 `30172438…`；MIT）
@@ -309,7 +332,7 @@ CSV 10 MB 基准：
 
 ## 构建桌面应用
 
-如果已经有 EUI-NEO v0.5.3 源码：
+如果已经有 EUI-NEO v0.6.5 源码：
 
 ```sh
 cmake --preset dev -DZEUS_EUI_NEO_SOURCE_DIR=/absolute/path/to/EUI-NEO
@@ -317,7 +340,7 @@ cmake --build --preset dev
 ./build/dev/zeus_tools
 ```
 
-不传 `ZEUS_EUI_NEO_SOURCE_DIR` 时，CMake FetchContent 会下载并锁定到 v0.5.3 对应提交。pugixml、yaml-cpp 与 toml++ 分别锁定到 v1.15、0.9.0 和 v3.4.0。完成依赖下载后，业务核心和运行时处理均不需要网络。
+不传 `ZEUS_EUI_NEO_SOURCE_DIR` 时，CMake FetchContent 会下载并锁定到 v0.6.5 对应提交。pugixml、yaml-cpp 与 toml++ 分别锁定到 v1.15、0.9.0 和 v3.4.0。完成依赖下载后，业务核心和运行时处理均不需要网络。
 
 ## 目录
 

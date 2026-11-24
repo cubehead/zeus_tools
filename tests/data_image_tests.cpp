@@ -1,6 +1,7 @@
 #include "core/render/image_source.h"
 
 #include <cstdlib>
+#include <future>
 #include <iostream>
 #include <string>
 
@@ -19,13 +20,26 @@ int main() {
         "data:image/png;base64,"
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zr6sAAAAASUVORK5CYII=";
     bool pending = true;
+    auto worker = std::async(std::launch::async, [&] {
+        return core::render::image::decodePreviewImage(png);
+    });
+    const auto prepared = worker.get();
+    expect(prepared != nullptr, "a worker should decode a preview without touching the UI cache");
+    core::render::image::publishPreviewImage(png, prepared);
     const auto decoded = core::render::image::loadStaticImage(png, false, &pending);
+    expect(decoded == prepared, "the first draw must reuse the prepared pixels");
     expect(!pending, "in-memory Data URL images must not enter the network pending state");
     expect(decoded != nullptr, "a valid PNG Data URL should decode from memory");
     expect(decoded->width == 1 && decoded->height == 1,
            "the decoded PNG should retain its source dimensions");
-    expect(decoded->pixels.size() == 4,
+    expect(decoded->pixels && decoded->byteCount == 4,
            "the decoded one-pixel PNG should use RGBA output");
+    const std::string preview_id = "zeus-preview://42";
+    core::render::image::publishPreviewImage(preview_id, prepared);
+    expect(core::render::image::loadStaticImage(preview_id, false, &pending) == prepared && !pending,
+           "short in-memory preview IDs must resolve without loading a file");
+    expect(!core::render::image::decodePreviewBytes("damaged image"),
+           "invalid preview bytes must fail without publishing pixels");
 
     const auto cached = core::render::image::loadStaticImage(png, false, nullptr);
     expect(cached == decoded, "repeated Data URL previews should reuse the decoded image cache");

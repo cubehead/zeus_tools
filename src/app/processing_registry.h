@@ -22,6 +22,7 @@ enum class ActionLabel {
     Decode,
     Inspect,
     UnixTime,
+    NumberBinary, NumberDecimal, NumberHex, Swap16, Swap32, Swap64,
     Base64Encode,
     UrlEncode,
     HtmlEncode,
@@ -55,6 +56,7 @@ struct ActionDefinition {
     bool common = false;
     bool timestamp_candidate = false;
     bool reset_csv_options = false;
+    bool integer_candidate = false;
 };
 
 struct InputTypeDefinition {

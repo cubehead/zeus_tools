@@ -60,6 +60,36 @@ void verify_detection_corpus() {
 } // namespace
 
 int main() {
+    for (const auto* input : {"255", "-42", "0xFF", "0b1010", " 1001502465 "}) {
+        require(zeus::process_text(input).detected == zeus::ContentKind::Number,
+                "auto detects whole integers as numbers");
+    }
+    for (const auto* input : {"[255]", "{\"value\":255}", "1.5"}) {
+        require(zeus::process_text(input).detected == zeus::ContentKind::Json,
+                "structured JSON and non-integer scalars retain JSON detection");
+    }
+    require(zeus::process_text("255", zeus::ProcessingMode::Json).detected ==
+                zeus::ContentKind::Json, "explicit JSON overrides integer detection");
+    require(zeus::process_text("\"255\"").detected != zeus::ContentKind::Number,
+            "quoted numbers retain JSON string handling");
+    require(zeus::convert_integer("255", 2).value == "0b11111111", "decimal to binary");
+    require(zeus::convert_integer("0b11111111", 16).value == "0xFF", "binary to hex");
+    require(zeus::convert_integer("0xFF", 10).value == "255", "hex to decimal");
+    require(zeus::convert_integer("-255", 16).value == "-0xFF", "negative magnitude conversion");
+    require(zeus::convert_integer("0x1234", 16, 16).value == "0x3412", "16-bit byte swap");
+    require(zeus::convert_integer("0x12345678", 16, 32).value == "0x78563412", "32-bit byte swap");
+    require(zeus::convert_integer("0x0123456789ABCDEF", 16, 64).value == "0xEFCDAB8967452301", "64-bit byte swap");
+    require(zeus::convert_integer("-2", 16, 16).value == "0xFEFF", "signed swap uses two's complement");
+    require(zeus::convert_integer("1", 16, 32).value == "0x01000000", "swap keeps width");
+    require(!zeus::convert_integer("65536", 16, 16).ok, "swap rejects truncation");
+    require(!zeus::convert_integer("-32769", 16, 16).ok, "signed width overflow");
+    require(zeus::convert_integer("18446744073709551615", 16).value == "0xFFFFFFFFFFFFFFFF", "uint64 max exact");
+    require(!zeus::looks_like_integer("18446744073709551616"), "uint64 overflow");
+    require(!zeus::looks_like_integer("-9223372036854775809"), "int64 underflow");
+    require(!zeus::looks_like_integer("1.5") && !zeus::looks_like_integer("0b2") &&
+            !zeus::looks_like_integer("0x") && !zeus::looks_like_integer("FF"), "reject ambiguous or invalid integers");
+    require(zeus::process_text("4660", zeus::ProcessingMode::Swap16).value == "0x3412",
+            "registered byte swap processor");
     verify_detection_corpus();
     std::string sensitive = "temporary secret";
     zeus::secure_zero(sensitive.data(), sensitive.size());
@@ -122,11 +152,28 @@ int main() {
             "plain hash-like text should not be automatically decoded as Hex");
 
     const auto timestamp = zeus::format_unix_timestamp("1700000000");
+    require(zeus::format_unix_timestamp("0").value.find("1970-01-01T00:00:00.000Z") != std::string::npos,
+            "Unix epoch is supported");
+    require(zeus::format_unix_timestamp("-1ms").value.find("1969-12-31T23:59:59.999Z") != std::string::npos,
+            "negative fractions round toward the previous second");
+    require(zeus::format_unix_timestamp("1700000000123456").value.find("2023-11-14T22:13:20.123456Z") != std::string::npos,
+            "microseconds retain precision");
+    require(zeus::format_unix_timestamp("1700000000123456789ns").value.find("2023-11-14T22:13:20.123456789Z") != std::string::npos,
+            "nanoseconds retain precision without floating point");
+    require(zeus::format_unix_timestamp("+1 s").value.find("1970-01-01T00:00:01.000Z") != std::string::npos,
+            "explicit units accept signs and spacing");
+    require(!zeus::format_unix_timestamp("17000000000").ok &&
+            zeus::format_unix_timestamp("17000000000ms").ok,
+            "ambiguous digit lengths require explicit units");
+    require(!zeus::format_unix_timestamp("253402300800s").ok &&
+            !zeus::format_unix_timestamp("9223372036854775808ns").ok &&
+            !zeus::format_unix_timestamp("1.5s").ok,
+            "invalid and overflowing timestamps are rejected");
     require(timestamp.ok && timestamp.value.find("UTC: 2023-11-14T22:13:20.000Z") != std::string::npos,
             "Unix seconds should convert to a stable UTC timestamp");
     require(zeus::looks_like_unix_timestamp("1700000000000") &&
                 !zeus::looks_like_unix_timestamp("order-1700000000"),
-            "timestamp suggestions should require exact 10 or 13 digit input");
+            "timestamp suggestions require a whole supported timestamp");
     const std::string embedded_timestamp = "x1700000000y";
     require(zeus::looks_like_unix_timestamp(
                 std::string_view(embedded_timestamp).substr(1, 10)),
@@ -958,23 +1005,23 @@ int main() {
     require(data_url_png.ok && data_url_png.binary_data &&
                 data_url_png.binary_extension == ".png",
             "a self-described binary Base64 Data URL should auto-decode for safe export");
-    require(data_url_png.image_preview_source.rfind("data:image/png;base64,", 0) == 0,
+    require(data_url_png.can_preview_image,
             "verified PNG bytes from a Base64 Data URL should expose an in-memory preview");
     require(data_url_png.value.find("Dimensions: 1 × 1 px") != std::string::npos,
             "a valid PNG preview should include its pixel dimensions in the summary");
     const auto truncated_png = zeus::process_text(
         "data:image/png;base64,iVBORw0KGgo=", zeus::ProcessingMode::Base64);
     require(truncated_png.binary_extension == ".png" &&
-                truncated_png.image_preview_source.empty(),
+                !truncated_png.can_preview_image,
             "a truncated PNG signature should remain exportable but must not be previewed");
     const auto ordinary_png = zeus::process_text(
-        data_url_png.image_preview_source.substr(std::string("data:image/png;base64,").size()),
+        zeus::process_text(*data_url_png.binary_data, zeus::ProcessingMode::Base64Encode).value,
         zeus::ProcessingMode::Base64);
-    require(ordinary_png.image_preview_source.empty(),
+    require(!ordinary_png.can_preview_image,
             "ordinary Base64 image bytes should not opt into automatic image preview");
     const auto fake_png = zeus::process_text(
         "data:image/png;base64,JVBERi0xLjcK", zeus::ProcessingMode::Base64);
-    require(fake_png.binary_extension == ".pdf" && fake_png.image_preview_source.empty(),
+    require(fake_png.binary_extension == ".pdf" && !fake_png.can_preview_image,
             "Data URL MIME metadata must not override magic-byte image detection");
     const std::string jpeg_header(
         "\xFF\xD8\xFF\xC0\x00\x11\x08\x00\x02\x00\x03\x03\x01\x11\x00\x02\x11\x00\x03\x11\x00\xFF\xD9",
@@ -983,7 +1030,7 @@ int main() {
     const auto data_url_jpeg = zeus::process_text(
         "data:image/jpeg;base64," + jpeg_encoded.value, zeus::ProcessingMode::Base64);
     require(data_url_jpeg.binary_extension == ".jpg" &&
-                data_url_jpeg.image_preview_source.rfind("data:image/jpeg;base64,", 0) == 0,
+                data_url_jpeg.can_preview_image,
             "verified JPEG bytes from a Base64 Data URL should expose an in-memory preview");
     require(data_url_jpeg.value.find("Dimensions: 3 × 2 px") != std::string::npos,
             "a JPEG SOF marker should provide width and height without decoding pixels");
@@ -994,7 +1041,7 @@ int main() {
     const auto oversized_data_url = zeus::process_text(
         "data:image/png;base64," + oversized_encoded.value, zeus::ProcessingMode::Base64);
     require(oversized_data_url.binary_extension == ".png" &&
-                oversized_data_url.image_preview_source.empty(),
+                !oversized_data_url.can_preview_image,
             "an image above the preview dimension limit should remain exportable without rendering");
     require(zeus::process_text("data:text/plain,Hello").detected ==
                 zeus::ContentKind::Text,
@@ -1028,7 +1075,7 @@ int main() {
         require(decoded.binary_data && *decoded.binary_data == fixture.bytes &&
                     decoded.binary_extension == fixture.extension &&
                     decoded.value.find("Type: ") != std::string::npos &&
-                    decoded.image_preview_source.empty(),
+                    !decoded.can_preview_image,
                 "binary magic-byte detection should preserve bytes, type and extension");
     }
 

@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+namespace core::render::image { struct StaticImageData; }
+
 namespace app {
 
 inline constexpr std::size_t kNoCsvCell = std::numeric_limits<std::size_t>::max();
@@ -42,6 +44,7 @@ struct ResultState {
     std::shared_ptr<const std::string> binary_data;
     std::string binary_extension;
     std::string image_preview_source;
+    std::shared_ptr<const core::render::image::StaticImageData> preview_pixels;
     zeus::TextSelection selection;
     zeus::TextFoldState folds;
     std::string decode_chain;

@@ -9,7 +9,7 @@
 Zeus Tools 使用 C++17、固定版本的 EUI-NEO 和独立核心库构建 macOS/Windows
 桌面应用。EUI-NEO 固定到提交：
 
-`f2a3b72104bd946988f8ebe0a13dda956f3455ae`
+`41e55aa58761e91b4d7fd21738133d8aaa873bcf`
 
 格式检测、转换、摘要/HMAC、CSV、文本文档和选择模型不得依赖 EUI；
 EUI 相关代码限制在 `src/app/` 和 `src/platform/`。升级框架前必须重新执行

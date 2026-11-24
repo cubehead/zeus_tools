@@ -51,6 +51,8 @@ std::string sample_for_kind(zeus::ContentKind kind) {
         return "name,value\nZeus,1\nHera,2";
     case zeus::ContentKind::Text:
         return "Zeus Tools 你好";
+    case zeus::ContentKind::Number:
+        return "255";
     case zeus::ContentKind::Empty:
     case zeus::ContentKind::Count:
         return {};
@@ -63,6 +65,7 @@ std::string sample_for_action(const app::processing::ActionDefinition& action) {
         return R"([{"name":"Zeus","value":1},{"name":"Hera","value":2}])";
     }
     if (action.timestamp_candidate) return "1700000000";
+    if (action.integer_candidate) return "0x1234";
     if (action.common) return sample_for_kind(zeus::ContentKind::Text);
     return sample_for_kind(action.input_kind);
 }
@@ -282,7 +285,7 @@ void test_base64_data_url_analysis() {
            "Base64 Data URLs should participate in automatic desktop detection");
     expect(result.process.binary_data && result.process.binary_extension == ".png",
            "Base64 Data URL analysis should preserve type-aware export bytes");
-    expect(result.process.image_preview_source.rfind("data:image/png;base64,", 0) == 0,
+    expect(result.process.can_preview_image,
            "desktop analysis should expose verified Data URL images for in-memory preview");
     expect(result.document && result.document->text().find("PNG image") != std::string::npos,
            "Base64 Data URL binary output should retain its safe result summary");
@@ -502,6 +505,38 @@ void test_every_registered_input_type_executes() {
 }
 
 void test_every_registered_action_executes() {
+    app::processing::AnalysisRequest manual;
+    manual.input = "a,b\n1,2";
+    manual.input_type_id = "csv";
+    manual.action_id = "base64.encode";
+    const auto encoded = app::processing::analyze(manual);
+    expect(encoded.process.ok && !encoded.csv && encoded.process.value == "YSxiCjEsMg==",
+           "manual CSV must preserve the selected transform output");
+    manual.input = "0x48656c6c6f";
+    manual.input_type_id = "hex";
+    manual.action_id = "auto";
+    expect(app::processing::analyze(manual).process.value == "Hello",
+           "explicit Hex decodes short prefixed byte strings");
+    expect(app::processing::find_action("number.hex", zeus::ContentKind::Number, "255") != nullptr,
+           "Number inputs expose numeric actions");
+    expect(app::processing::find_action("number.hex", zeus::ContentKind::Json, "255") == nullptr,
+           "explicit JSON does not expose numeric actions");
+    expect(app::processing::find_action("number.hex", zeus::ContentKind::Json, "[255]") == nullptr,
+           "structured documents do not expose numeric actions");
+    expect(app::processing::find_action("number.hex", zeus::ContentKind::Text, "1.5") == nullptr,
+           "fractional values do not expose integer actions");
+    app::processing::AnalysisRequest numeric_request;
+    numeric_request.input = "1001502465";
+    numeric_request.action_id = "number.swap32";
+    expect(app::processing::analyze(numeric_request).process.value == "0x01B7B13B",
+           "decimal JSON scalar reaches numeric byte swap unchanged");
+    numeric_request.input_type_id = "json";
+    const auto forced_json = app::processing::analyze(numeric_request);
+    expect(forced_json.detected == zeus::ContentKind::Json &&
+               forced_json.process.value == "1001502465",
+           "explicit JSON ignores stale numeric actions");
+    expect(app::processing::find_action("json.minify", zeus::ContentKind::Json, "255") != nullptr,
+           "explicit JSON scalar exposes JSON operations");
     for (const auto& action : app::processing::registered_actions()) {
         app::processing::AnalysisRequest request;
         request.input = sample_for_action(action);
@@ -524,7 +559,7 @@ void test_every_registered_action_executes() {
         expect(direct.ok, context + " should succeed in the core processor");
         const auto result = app::processing::analyze(request);
         expect(result.process.ok, context);
-        if (!action.timestamp_candidate) {
+        if (!action.timestamp_candidate && !action.integer_candidate) {
             expect(result.detected == action.input_kind,
                    context + " should be applied to the intended detected type");
         }
