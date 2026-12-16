@@ -5,6 +5,8 @@
 #include <array>
 #include <exception>
 #include <fstream>
+#include <filesystem>
+#include <vector>
 #include <iostream>
 #include <set>
 #include <string>
@@ -124,7 +126,7 @@ bool read_stream(std::istream& input, std::string& value, std::string& error) {
 
 bool read_input(const Options& options, std::string& value, std::string& error) {
     if (options.file.empty() || options.file == "-") return read_stream(std::cin, value, error);
-    std::ifstream file(options.file, std::ios::binary);
+    std::ifstream file(std::filesystem::u8path(options.file), std::ios::binary);
     if (!file) {
         error = "cannot open input file: " + options.file;
         return false;
@@ -169,7 +171,7 @@ void print_processing_error(const zeus::ProcessResult& result) {
 
 } // namespace
 
-int main(int argc, char** argv) {
+static int run(int argc, char** argv) {
 #if defined(_WIN32)
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -248,3 +250,18 @@ int main(int argc, char** argv) {
         static_cast<std::streamsize>(result.process.value.size()));
     return std::cout ? 0 : 5;
 }
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+    std::vector<std::string> args;
+    std::vector<char*> pointers;
+    args.reserve(argc);
+    for (int i = 0; i < argc; ++i) {
+        args.push_back(std::filesystem::path(argv[i]).u8string());
+        pointers.push_back(args.back().data());
+    }
+    return run(argc, pointers.data());
+}
+#else
+int main(int argc, char** argv) { return run(argc, argv); }
+#endif

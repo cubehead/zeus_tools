@@ -1,6 +1,9 @@
 #include "detection_corpus.h"
 
 #include "zeus/json_formatter.h"
+#include "zeus/file_output.h"
+#include <fstream>
+#include <random>
 #include "zeus/secure_memory.h"
 #include "zeus/crypto_service.h"
 #include "zeus/csv_document.h"
@@ -326,6 +329,23 @@ int main() {
     const auto regex_matches = document.search("(true|false)", true, true, &regex_error);
     require(regex_error.empty(), "valid regex should not error");
     require(regex_matches.size() == 1, "regex should find boolean");
+    const auto unicode_matches = zeus::HighlightedDocument::plain("你🙂").search(".", true, true, &regex_error);
+    std::string mixed_line;
+    for (int i = 0; i < 5000; ++i) mixed_line += "A你🙂";
+    const auto long_doc = zeus::HighlightedDocument::plain(mixed_line);
+    const auto& line = long_doc.lines().front();
+    require(long_doc.max_columns() == 15000, "width counts characters, not bytes");
+    for (std::size_t i = 0; i <= 5000; ++i)
+        require(line.byte_at_column(i*3) == i*8 && line.column_at_byte(i*8) == i*3,
+                "UTF-8 pan and search positions must round trip across index blocks");
+    require(unicode_matches.size() == 2 && unicode_matches[0].length == 3 &&
+            unicode_matches[1].length == 4, "regex matches must align with UTF-8 characters");
+    document.search(std::string(4097, 'a'), true, true, &regex_error);
+    require(!regex_error.empty(), "limit oversized regex patterns");
+    const auto repeated = zeus::HighlightedDocument::plain(std::string(4096, 'a'));
+    int checks = 0;
+    repeated.search("a(?=a)", true, true, &regex_error, {[&] { return ++checks > 10; }});
+    require(checks > 10 && checks < 20, "regex must observe cancellation");
 
     document.search("(", true, true, &regex_error);
     require(!regex_error.empty(), "invalid regex should return an error");
@@ -709,6 +729,21 @@ int main() {
         "<?xml version=\"1.0\"?><root id=\"7\"><item>Zeus</item><empty/></root>");
     require(formatted_xml.ok && formatted_xml.value.find("\n  <item>Zeus</item>") != std::string::npos,
             "valid XML should format element-only children without expanding mixed text");
+    require(zeus::format_xml("<r>   </r>").value == "<r>   </r>", "preserve blank XML leaf");
+    require(zeus::format_xml("<r xml:space=\"preserve\"><a/> <b/></r>").value ==
+            "<r xml:space=\"preserve\"><a /> <b /></r>", "preserve XML content spacing");
+    require(!zeus::format_xml("before<r/>after").ok && !zeus::format_xml("<r/>after").ok,
+            "reject text outside the root");
+    require(!zeus::format_xml("<r>&unknown;</r>").ok && !zeus::format_xml("<r a='&#0;'/>").ok,
+            "reject invalid references");
+    require(zeus::format_xml("<r><![CDATA[<!DOCTYPE x> &bad;]]><!-- &bad; --></r>").ok,
+            "CDATA and comments are not declarations or references");
+    require(zeus::format_xml("<r a='a&#10;b'>a&#13;b</r>").value ==
+            "<r a=\"a&#10;b\">a&#13;b</r>", "character references survive another parse");
+    require(zeus::json_to_xml(R"({"x":"   ","y":"a\rb"})").value.find("<y>a&#13;b</y>") != std::string::npos,
+            "preserve CR from JSON");
+    require(zeus::xml_to_json("<r>   </r>").value.find("\"   \"") != std::string::npos,
+            "XML conversion preserves whitespace-only content");
     const auto mixed_xml = zeus::format_xml("<p>Hello <b>Zeus</b>!</p>");
     require(mixed_xml.ok && mixed_xml.value == "<p>Hello <b>Zeus</b>!</p>",
             "XML formatting must not insert semantic whitespace into mixed content");
@@ -802,6 +837,49 @@ int main() {
         R"(<!DOCTYPE root [<!ENTITY x SYSTEM "file:///tmp/secret">]><root>&x;</root>)");
     require(!unsafe_xml_json.ok && unsafe_xml_json.issue.code == "XML_UNSAFE_DECLARATION",
             "XML to JSON should retain XML external entity protections");
+    const std::string emoji_json = R"({"face":"\ud83d\ude00","id":1})";
+    for (const auto& converted : {zeus::json_to_xml(emoji_json), zeus::json_to_yaml(emoji_json),
+                                  zeus::json_to_csv(emoji_json), zeus::json_to_toml(emoji_json)}) {
+        require(converted.ok && converted.value.find("😀") != std::string::npos,
+                "escaped surrogate pairs must survive JSON conversion");
+    }
+    require(zeus::json_to_csv(R"([{"s":"\\ud83d\\ude00"}])").value.find(R"(\ud83d\ude00)") != std::string::npos,
+            "literal backslashes must not be decoded twice");
+    require(!zeus::format_xml("<r a='1' a='2'/>").ok, "reject duplicate XML attributes");
+    std::string nested = "<leaf/>";
+    for (int i=0; i<128; ++i) nested = "<a>" + nested + "</a>";
+    require(!zeus::format_xml(nested).ok && !zeus::xml_to_json(nested).ok,
+            "reject excessive XML nesting before serialization");
+    bool limited = false;
+    const auto many = zeus::HighlightedDocument::plain(std::string(11000, 'x'));
+    require(many.search("x", true, false, nullptr, {{}, &limited}).size() == zeus::max_search_matches && limited,
+            "text search must report truncation");
+    require(many.search("x", true, false, nullptr, {[] { return true; }}).empty(),
+            "canceled search must stop");
+    zeus::CsvDocument table;
+    table.rows = {{"1","a,\tb\n\"c\""}, {""}};
+    require(zeus::parse_csv(table.to_csv(), ',').document.rows == table.rows, "CSV field round trip");
+    table.rows = {{std::string(11000, 'x')}};
+    limited = false;
+    require(table.search("x", true, true, nullptr, {{}, &limited}).size() == zeus::max_search_matches && limited,
+            "CSV regex search must report truncation");
+    const auto folder = std::filesystem::temp_directory_path() /
+        ("zeus-test-" + std::to_string(std::random_device{}()));
+    require(std::filesystem::create_directory(folder), "create private export test directory");
+    const auto target = folder / std::filesystem::u8path("数据.bin");
+    require(zeus::save_atomic(target, "before") && zeus::save_atomic(target, std::string("a\0b",3)),
+            "replace existing Unicode path");
+    std::ifstream saved(target, std::ios::binary);
+    require(std::string(std::istreambuf_iterator<char>(saved), {}) == std::string("a\0b",3),
+            "export must preserve NUL bytes");
+    saved.close();
+    require(!zeus::save_atomic(folder, "invalid"), "cannot replace a directory");
+    std::filesystem::remove(target);
+    require(std::filesystem::remove(folder), "export must leave no temporary file");
+    require(!zeus::json_to_csv(R"([{"id":1,"\u0069d":2}])").ok &&
+            !zeus::json_to_csv(R"({"id":1,"id":2})").ok, "reject duplicate CSV keys");
+    require(!zeus::parse_csv("a,b\n1,2\n3,4\n5,6\n7").ok &&
+            !zeus::parse_csv("a,b\n1,ab\"cd", ',').ok, "reject ragged or malformed CSV");
     const auto converted_csv = zeus::json_to_csv(
         R"([{"name":"Zeus","age":2,"tags":["json","xml"]},{"name":"A, B","active":true}])");
     require(converted_csv.ok && converted_csv.value.find("name,age,tags,active") == 0 &&

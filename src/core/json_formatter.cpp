@@ -1,4 +1,5 @@
 #include "zeus/json_formatter.h"
+#include "zeus/processing_limits.h"
 
 #include <algorithm>
 #include <cctype>
@@ -22,11 +23,17 @@ public:
             set_error("PARSE_JSON_TRAILING", "Unexpected content after the JSON value");
             return failure();
         }
+        if (output_.size() > max_formatted_bytes) {
+            set_error("JSON_OUTPUT_LIMIT", "Formatted JSON exceeds 64 MiB");
+            return failure();
+        }
         return {true, std::move(output_), {}};
     }
 
 private:
     bool parse_value(int depth) {
+        if (output_.size() > max_formatted_bytes)
+            return set_error("JSON_OUTPUT_LIMIT", "Formatted JSON exceeds 64 MiB");
         if (depth > 512) {
             return set_error("PARSE_JSON_DEPTH", "JSON nesting exceeds the supported depth of 512");
         }

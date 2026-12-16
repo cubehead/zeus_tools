@@ -27,7 +27,7 @@
   选项只允许 `i/m/s/u/x`、去重并按字母序输出，`g` 明确拒绝。
 - JSON/XML/YAML/TOML/INI 格式化、高亮、错误信息及结构折叠。
 - JSON ↔ YAML/XML/TOML、TOML/INI → JSON、JSON → CSV，以及 JSON Escape/Unescape。
-- HTML Entity、Hex、Unicode Escape 编解码以及按需执行的 Unix 时间转换。开发版支持的时间单位与数字操作见[数字工具](number-tools.md)。
+- HTML Entity、Hex、Unicode Escape 编解码以及按需执行的 Unix 时间转换。v1.1.0 支持的时间单位与数字操作见[数字工具](number-tools.md)。
 - Base64、Base64 Data URL 和 URL 自动解码一层；Base64 二进制结果显示字节数与 Hex 预览，并可将
   原始解码字节显式导出；常见图片、文档、压缩包、音频和 SQLite 数据库根据魔数
   建议扩展名，未知格式回退为 `.bin`；Data URL 解码且魔数确认为 PNG/JPEG 时，

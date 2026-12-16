@@ -11,6 +11,7 @@
 #include "eui/async.h"
 
 #include "zeus/csv_document.h"
+#include "zeus/file_output.h"
 #include "zeus/secure_memory.h"
 #include "zeus/json_formatter.h"
 #include "zeus/locale_preference.h"
@@ -154,7 +155,6 @@ void initialize_documentation_scenario() {
         app_state.crypto.panel_open = true;
         app_state.crypto.hmac = true;
         app_state.crypto.hmac_key = "docs-demo-key";
-        app_state.crypto.key_visible = false;
         compute_crypto_output(zeus::DigestAlgorithm::Sha256);
     } else if (scenario == "crc32") {
         app_state.input_text = "Zeus Tools CRC32 verification";
@@ -303,7 +303,6 @@ zeus::HmacKeyEncoding hmac_key_encoding() {
 
 void clear_hmac_key() {
     zeus::secure_clear(app_state.crypto.hmac_key);
-    app_state.crypto.key_visible = false;
     app_state.crypto.message_source_index = 0;
     app_state.crypto.message_dropdown_open = false;
     app_state.crypto.key_encoding_index = 0;
@@ -318,6 +317,13 @@ void set_hmac_key(std::string_view value) {
 void clear_hmac_input_state(eui::Ui& ui) {
     using InputState = components::input_detail::InputModel::InputState;
     InputState& state = ui.state<InputState>("actions.crypto.key");
+    state.passwordVisible = false;
+    zeus::secure_clear(state.cachedLayoutText);
+    if (state.preedit) {
+        zeus::secure_clear(state.preedit->text);
+        zeus::secure_clear(state.preedit->cachedLayoutText);
+        zeus::secure_clear(state.preedit->compositionText);
+    }
     zeus::secure_clear(state.text);
     zeus::secure_clear(state.compositionText);
     for (auto& snapshot : state.undoStack) zeus::secure_clear(snapshot.text);
@@ -333,6 +339,7 @@ float csv_match_vertical_offset(std::size_t row) {
 }
 
 struct SearchPayload {
+    bool truncated = false;
     std::string query;
     bool case_sensitive = false;
     bool use_regex = false;
@@ -375,6 +382,7 @@ void reveal_result_line(std::size_t line) {
 }
 
 void update_search() {
+    app_state.search.truncated = false;
     app_state.search.active_match = 0;
     app_state.search.document_matches.clear();
     app_state.search.csv_matches.clear();
@@ -405,12 +413,13 @@ void update_search() {
                     std::this_thread::sleep_for(std::chrono::milliseconds(20));
                 }
                 if (token.canceled()) return async::success(std::move(payload));
+                const zeus::SearchOptions options{[&token] { return token.canceled(); }, &payload.truncated};
                 if (csv) {
                     payload.csv_matches = csv->search(
-                        query, case_sensitive, use_regex, &payload.error);
+                        query, case_sensitive, use_regex, &payload.error, options);
                 } else if (document) {
                     payload.document_matches = document->search(
-                        query, case_sensitive, use_regex, &payload.error);
+                        query, case_sensitive, use_regex, &payload.error, options);
                 }
                 return async::success(std::move(payload));
             } catch (const std::exception& exception) {
@@ -419,7 +428,7 @@ void update_search() {
                 return async::failure<SearchPayload>("Unknown background search error");
             }
         },
-        [](const async::Result<SearchPayload>& completed) {
+        [](async::Result<SearchPayload>& completed) {
             if (!completed.ok) {
                 app_state.search.issue = tr(i18n::Text::Invalid);
                 app_state.search.issue_detail = completed.error.empty()
@@ -430,7 +439,7 @@ void update_search() {
             if (completed.value.query != app_state.search.query ||
                 completed.value.case_sensitive != app_state.search.case_sensitive ||
                 completed.value.use_regex != app_state.search.use_regex) return;
-            const auto& payload = completed.value;
+            auto& payload = completed.value;
             if (payload.csv_source != app_state.result.csv ||
                 payload.document_source != app_state.result.document) return;
             app_state.search.active_match = 0;
@@ -438,8 +447,9 @@ void update_search() {
                 ? std::string{}
                 : tr(i18n::Text::InvalidRegex);
             app_state.search.issue_detail = payload.error;
-            app_state.search.document_matches = payload.document_matches;
-            app_state.search.csv_matches = payload.csv_matches;
+            app_state.search.truncated = payload.truncated;
+            app_state.search.document_matches = std::move(payload.document_matches);
+            app_state.search.csv_matches = std::move(payload.csv_matches);
             if (!app_state.search.csv_matches.empty()) {
                 const auto& first = app_state.search.csv_matches.front();
                 app_state.result.scroll = csv_match_vertical_offset(first.row);
@@ -538,6 +548,11 @@ void analyze_input(bool debounce) {
             if (!result.ok) {
                 app_state.result.issue = compact_issue(
                     result.error_message.empty() ? result.error_code : result.error_message);
+                if (result.error_code == "CSV_PARSE_ERROR") app_state.result.issue = tr(i18n::Text::InvalidTable);
+                if (result.error_code == "XML_LIMIT" || result.error_code == "XML_OUTPUT_LIMIT")
+                    app_state.result.issue = tr(i18n::Text::XmlLimit);
+                if (result.error_code == "XML_DUPLICATE_ATTRIBUTE")
+                    app_state.result.issue = tr(i18n::Text::DuplicateAttribute);
                 app_state.result.issue_detail = result.error_message.empty()
                     ? result.error_code : result.error_message;
                 if (!result.error_code.empty() && result.error_code != app_state.result.issue_detail) {
@@ -762,20 +777,21 @@ static void load_input_file_impl(const std::string& path) {
     if (path.empty()) return;
     constexpr std::uintmax_t max_file_bytes = 10U * 1024U * 1024U;
     std::error_code size_error;
-    const std::uintmax_t size = std::filesystem::file_size(path, size_error);
+    const auto native_path = std::filesystem::u8path(path);
+    const std::uintmax_t size = std::filesystem::file_size(native_path, size_error);
     if (size_error || size > max_file_bytes) {
         app_state.result.status = tr(i18n::Text::Invalid);
-        app_state.result.issue = size_error ? "File unavailable" : "File exceeds 10 MB";
+        app_state.result.issue = tr(size_error ? i18n::Text::ReadFailed : i18n::Text::InputTooLarge);
         app_state.result.issue_detail = size_error.message();
         request_full_repaint();
         return;
     }
 
-    std::ifstream input(path, std::ios::binary);
+    std::ifstream input(native_path, std::ios::binary);
     std::string value(static_cast<std::size_t>(size), '\0');
     if (!input || (size != 0 && !input.read(value.data(), static_cast<std::streamsize>(size)))) {
         app_state.result.status = tr(i18n::Text::Invalid);
-        app_state.result.issue = "Unable to read file";
+        app_state.result.issue = tr(i18n::Text::ReadFailed);
         app_state.result.issue_detail = "The selected file could not be read";
         request_full_repaint();
         return;
@@ -787,7 +803,7 @@ static void load_input_file_impl(const std::string& path) {
     }
     if (value.find('\0') != std::string::npos) {
         app_state.result.status = tr(i18n::Text::Invalid);
-        app_state.result.issue = "Binary file is not supported";
+        app_state.result.issue = tr(i18n::Text::BinaryUnsupported);
         app_state.result.issue_detail = "Open a UTF-8 text or structured-data file";
         request_full_repaint();
         return;
@@ -848,16 +864,14 @@ static void export_result_impl() {
     if (binary) {
         value = app_state.result.binary_data.get();
     } else if (app_state.result.csv) {
-        table_value = app_state.result.csv->to_tsv();
+        table_value = app_state.result.csv->to_csv();
         value = &table_value;
     } else {
         value = &app_state.result.document->text();
     }
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    output.write(value->data(), static_cast<std::streamsize>(value->size()));
-    if (!output) {
+    if (!zeus::save_atomic(std::filesystem::u8path(path), *value)) {
         app_state.result.status = tr(i18n::Text::Invalid);
-        app_state.result.issue = "Unable to export result";
+        app_state.result.issue = tr(i18n::Text::WriteFailed);
         app_state.result.issue_detail = "The selected file could not be written";
     } else {
         app_state.result.issue.clear();
@@ -890,7 +904,7 @@ void compute_crypto_output(zeus::DigestAlgorithm algorithm) {
     } else if (use_result && app_state.result.document) {
         message = &app_state.result.document->text();
     } else if (use_result && app_state.result.csv) {
-        csv_message = app_state.result.csv->to_tsv();
+        csv_message = app_state.result.csv->to_csv();
         message = &csv_message;
     }
     const std::string name = app_state.crypto.hmac

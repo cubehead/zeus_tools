@@ -21,6 +21,7 @@ namespace app {
 inline constexpr std::size_t kNoCsvCell = std::numeric_limits<std::size_t>::max();
 
 struct SearchState {
+    bool truncated = false;
     std::string query;
     std::string issue;
     std::string issue_detail;
@@ -67,7 +68,6 @@ struct CryptoState {
     bool message_dropdown_open = false;
     int key_encoding_index = 0;
     bool key_encoding_dropdown_open = false;
-    bool key_visible = false;
 };
 
 struct LayoutState {

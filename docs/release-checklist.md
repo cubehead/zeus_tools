@@ -2,7 +2,8 @@
 
 This checklist is intentionally manual. The repository does not use GitHub CI.
 
-The checked state records validation of the current `main` branch through
+For v1.1.0, see the [release notes](releases/v1.1.0.md) for the new validation scope.
+The checked state below records historical validation of v1.0.0 through
 2026-09-07. Unchecked items require another operating-system version, native
 assistive technology, signing credentials, a fresh account, or the final
 release upload; they must not be inferred from a cross-build.

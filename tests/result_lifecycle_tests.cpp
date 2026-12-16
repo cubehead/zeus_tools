@@ -29,6 +29,28 @@ void dispatch_until(Predicate ready) {
 }
 
 int main() {
+    {
+        core::dsl::Ui ui;
+        ui.begin();
+        int copies = 0;
+        components::input(ui, "key").size(200, 30).password().undoByteBudget(0)
+            .onCopy([&] { ++copies; }).build();
+        const auto* hit = ui.find("key.hit");
+        expect(hit && hit->onTextInput && hit->onKeyEvent, "password widget missing");
+        core::TextInputEvent paste;
+        paste.pasteText = "示例";
+        hit->onTextInput(paste);
+        core::KeyEvent shortcut;
+        shortcut.modifiers.control = true;
+        shortcut.modifiers.super = true;
+        for (auto key : {core::InputKey::A, core::InputKey::C, core::InputKey::X}) {
+            shortcut.key = key;
+            hit->onKeyEvent(shortcut);
+        }
+        const auto& field = ui.state<components::input_detail::InputModel::InputState>("key");
+        expect(field.selectionStart != field.selectionEnd && field.text == "示例" &&
+               field.undoStack.empty() && !copies, "password input must block copy, cut and undo history");
+    }
     // Replay the IME event order on the actual EUI input widget.
     for (bool multiline : {false, true}) {
         core::dsl::Ui ui;

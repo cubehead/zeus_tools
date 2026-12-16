@@ -1,4 +1,5 @@
 #pragma once
+#include "zeus/processing_limits.h"
 
 #include <cstddef>
 #include <set>
@@ -29,6 +30,11 @@ struct TextSpan {
 struct TextLine {
     std::string text;
     std::vector<TextSpan> spans;
+    // Only long, non-ASCII lines need a sparse UTF-8 index.
+    std::vector<std::size_t> checkpoints;
+    std::size_t columns = 0;
+    std::size_t byte_at_column(std::size_t column) const;
+    std::size_t column_at_byte(std::size_t byte) const;
 };
 
 struct SearchMatch {
@@ -53,6 +59,7 @@ public:
 
     const std::string& text() const { return text_; }
     const std::vector<TextLine>& lines() const { return lines_; }
+    std::size_t max_columns() const { return max_columns_; }
     const std::vector<FoldRegion>& fold_regions() const { return fold_regions_; }
     const FoldRegion* fold_region_at(std::size_t line) const;
     std::size_t offset_at(std::size_t line, std::size_t byte_column) const;
@@ -62,9 +69,11 @@ public:
         const std::string& query,
         bool case_sensitive = false,
         bool use_regex = false,
-        std::string* error = nullptr) const;
+        std::string* error = nullptr, SearchOptions options = {}) const;
 
 private:
+    void append_line(TextLine line);
+    std::size_t max_columns_ = 0;
     std::string text_;
     std::vector<TextLine> lines_;
     std::vector<std::size_t> line_starts_;

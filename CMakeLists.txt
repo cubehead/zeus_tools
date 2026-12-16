@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ZeusTools VERSION 1.0.0 LANGUAGES C CXX)
+project(ZeusTools VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,9 +19,9 @@ option(ZEUS_BUILD_CLI "Build the Zeus Tools command-line pipeline" ON)
 option(ZEUS_BUILD_TESTS "Build Zeus core tests" ON)
 option(ZEUS_ENABLE_PACKAGING "Configure native application bundles and CPack packages" OFF)
 option(ZEUS_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
-set(ZEUS_EUI_NEO_SOURCE_DIR "" CACHE PATH "Path to an existing EUI-NEO v0.6.5 checkout")
+set(ZEUS_EUI_NEO_SOURCE_DIR "" CACHE PATH "Path to an existing EUI-NEO v0.6.7 checkout")
 set(ZEUS_APP_IDENTIFIER "io.github.zeustools.app" CACHE STRING "macOS application bundle identifier")
-set(ZEUS_BUILD_NUMBER "4" CACHE STRING "Numeric platform build number")
+set(ZEUS_BUILD_NUMBER "5" CACHE STRING "Numeric platform build number")
 set(ZEUS_MACOS_MIN_VERSION "12.0" CACHE STRING "Minimum supported macOS version")
 set(ZEUS_CODESIGN_IDENTITY "" CACHE STRING "Optional macOS Developer ID Application identity")
 set(ZEUS_DOCS_SCENARIO "" CACHE STRING "Optional synthetic README screenshot scenario")
@@ -54,9 +54,9 @@ set(PUGIXML_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     pugixml
     GIT_REPOSITORY https://github.com/zeux/pugixml.git
-    # v1.15; pin the immutable commit rather than the movable tag.
-    GIT_TAG ee86beb30e4973f5feffe3ce63bfa4fbadf72f38
-    GIT_SHALLOW TRUE
+    # v1.16; pin the immutable commit rather than the movable tag.
+    GIT_TAG c8033ce9d039e7f9d134877c363397b3cfe20816
+    GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(pugixml)
 
@@ -69,7 +69,7 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/jbeder/yaml-cpp.git
     # yaml-cpp-0.9.0; pin the immutable commit rather than the movable tag.
     GIT_TAG 56e3bb550c91fd7005566f19c079cb7a503223cf
-    GIT_SHALLOW TRUE
+    GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(yaml-cpp)
 
@@ -78,11 +78,21 @@ set(TOMLPLUSPLUS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     tomlplusplus
     GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
-    # v3.4.0; pin the immutable commit rather than the movable tag.
-    GIT_TAG 30172438cee64926dc41fdd9c11fb3ba5b2ba9de
-    GIT_SHALLOW TRUE
+    # v3.5.1; pin the immutable commit rather than the movable tag.
+    GIT_TAG efd80e03356af65c7d4e61c56ffb326b34f8d0f4
+    GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(tomlplusplus)
+
+set(PCRE2_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(PCRE2_BUILD_PCRE2GREP OFF CACHE BOOL "" FORCE)
+set(PCRE2_SUPPORT_JIT OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(zeus_pcre2
+    GIT_REPOSITORY https://github.com/PCRE2Project/pcre2.git
+    GIT_TAG 0553d50c83f3862d5100518110f83ff7f7fe3e49
+    SOURCE_SUBDIR zeus-no-auto-add)
+FetchContent_MakeAvailable(zeus_pcre2)
+add_subdirectory("${zeus_pcre2_SOURCE_DIR}" "${zeus_pcre2_BINARY_DIR}" EXCLUDE_FROM_ALL)
 
 if(APPLE AND ZEUS_BUILD_APP)
     enable_language(OBJC OBJCXX)
@@ -92,6 +102,7 @@ add_library(zeus_core
     src/core/base64_codec.cpp
     src/core/crypto_service.cpp
     src/core/csv_document.cpp
+    src/core/file_output.cpp
     src/core/developer_tools.cpp
     src/core/number_tools.cpp
     src/core/ini_formatter.cpp
@@ -112,7 +123,7 @@ add_library(zeus_core
 target_include_directories(zeus_core PUBLIC include)
 target_compile_features(zeus_core PUBLIC cxx_std_17)
 target_link_libraries(zeus_core PUBLIC
-    pugixml::pugixml yaml-cpp::yaml-cpp tomlplusplus::tomlplusplus)
+    pugixml::pugixml yaml-cpp::yaml-cpp tomlplusplus::tomlplusplus PRIVATE pcre2-8-static)
 
 add_library(zeus_app_processing
     src/app/processing_registry.cpp
@@ -131,7 +142,7 @@ if(ZEUS_BUILD_CLI)
     if(MINGW)
         # The Windows artifact is a portable ZIP. Do not require users to
         # install or locate the MinGW C++, GCC or pthread runtime DLLs.
-        target_link_options(zeus_cli PRIVATE -static)
+        target_link_options(zeus_cli PRIVATE -static -municode)
     endif()
 endif()
 
@@ -162,8 +173,8 @@ if(ZEUS_BUILD_APP)
         FetchContent_Declare(
             eui_neo
             GIT_REPOSITORY https://github.com/sudoevolve/EUI-NEO.git
-            GIT_TAG 41e55aa58761e91b4d7fd21738133d8aaa873bcf
-            GIT_SHALLOW TRUE
+            GIT_TAG 6daac649d875806b28d636699d221f7f5717a08b
+            GIT_SHALLOW FALSE
         )
         FetchContent_MakeAvailable(eui_neo)
         set(ZEUS_EUI_APP_MAIN "${eui_neo_SOURCE_DIR}/core/app/glfw_app_main.cpp")
@@ -215,7 +226,7 @@ if(ZEUS_BUILD_APP)
         message(FATAL_ERROR "Failed to add input-selection callbacks to EUI-NEO")
     endif()
 
-    # EUI 0.6.5 provides native focus navigation and keyboard activation.
+    # EUI 0.6.7 provides native focus navigation and keyboard activation.
 
     execute_process(
         COMMAND ${CMAKE_COMMAND}
@@ -334,7 +345,7 @@ if(ZEUS_BUILD_APP)
         target_link_libraries(zeus_tools PRIVATE
             "-framework AppKit" "-framework CoreText" "-framework CoreFoundation")
     endif()
-    # Zeus already supplies its own Windows icon/version resource. EUI 0.6.5
+    # Zeus already supplies its own Windows icon/version resource. EUI 0.6.7
     # now attaches its default icon through configure_app; do not link both.
     get_property(ZEUS_SAVED_EUI_ICON GLOBAL PROPERTY EUI_NEO_APP_ICON_RESOURCE)
     get_property(ZEUS_SAVED_EUI_ASSETS GLOBAL PROPERTY EUI_NEO_APP_ASSETS_DIR)

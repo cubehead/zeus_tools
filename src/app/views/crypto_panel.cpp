@@ -85,7 +85,7 @@ void build_crypto_panel(eui::Ui& ui, const ViewContext& context) {
             .build();
 
         if (app_state.crypto.hmac) {
-            const float key_width = std::max(120.0f, content_width - 352.0f);
+            const float key_width = std::max(120.0f, content_width - 252.0f);
             ui.row("actions.crypto.hmac.options")
                 .position(margin + 16.0f, actions_y + 85.0f)
                 .size(content_width - 32.0f, 34.0f)
@@ -148,57 +148,17 @@ void build_crypto_panel(eui::Ui& ui, const ViewContext& context) {
                     ui.stack("actions.crypto.key.slot")
                         .size(key_width, 30.0f)
                         .content([&] {
-                            if (app_state.crypto.key_visible) {
-                                components::input(ui, "actions.crypto.key")
-                                    .size(key_width, 30.0f)
-                                    .value(app_state.crypto.hmac_key)
-                                    .placeholder(tr(i18n::Text::HmacKey))
-                                    .fontFamily(fonts::code())
-                                    .fontSize(14.0f)
-                                    .theme(tokens)
-                                    .onChange([](const std::string& value) {
-                                        set_hmac_key(value);
-                                    })
-                                    .build();
-                            } else {
-                                auto secure_style = components::InputStyle(tokens);
-                                secure_style.text = {0.0f, 0.0f, 0.0f, 0.0f};
-                                components::input(ui, "actions.crypto.key")
-                                    .size(key_width, 30.0f)
-                                    .value(app_state.crypto.hmac_key)
-                                    .placeholder(tr(i18n::Text::HmacKey))
-                                    .fontFamily(fonts::code())
-                                    .fontSize(14.0f)
-                                    .style(secure_style)
-                                    .onChange([](const std::string& value) {
-                                        set_hmac_key(value);
-                                    })
-                                    .build();
-                                if (!app_state.crypto.hmac_key.empty()) {
-                                    ui.text("actions.crypto.key.mask")
-                                        .position(10.0f, 0.0f)
-                                        .size(std::max(0.0f, key_width - 20.0f), 30.0f)
-                                        .text(std::string(app_state.crypto.hmac_key.size(), '*'))
-                                        .fontFamily(fonts::code())
-                                        .fontSize(14.0f)
-                                        .verticalAlign(eui::VerticalAlign::Center)
-                                        .color(tokens.text)
-                                        .build();
-                                }
-                            }
-                        })
-                        .build();
-
-                    components::button(ui, "actions.crypto.key.visibility")
-                        .size(92.0f, 30.0f)
-                        .text(app_state.crypto.key_visible
-                            ? tr(i18n::Text::HideKey)
-                            : tr(i18n::Text::ShowKey))
-                        .fontSize(fonts::button_size(16.0f))
-                        .theme(tokens, app_state.crypto.key_visible)
-                        .onClick([] {
-                            app_state.crypto.key_visible = !app_state.crypto.key_visible;
-                            request_full_repaint();
+                            components::input(ui, "actions.crypto.key")
+                                .size(key_width, 30.0f)
+                                .password()
+                                .undoByteBudget(0)
+                                .value(app_state.crypto.hmac_key)
+                                .placeholder(tr(i18n::Text::HmacKey))
+                                .fontFamily(fonts::code())
+                                .fontSize(14.0f)
+                                .theme(tokens)
+                                .onChange([](const std::string& value) { set_hmac_key(value); })
+                                .build();
                         })
                         .build();
                 })

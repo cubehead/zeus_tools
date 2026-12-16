@@ -1,6 +1,7 @@
 #pragma once
 
 #include "font_tokens.h"
+#include "line_window.h"
 #include "dynamic_virtual_list.h"
 
 #include "components/components.h"
@@ -91,6 +92,10 @@ public:
         if (!document_ || !selection_ || !scroll_ || document_->lines().empty()) return;
 
         struct InteractionState {
+            std::weak_ptr<const HighlightedDocument> source;
+            std::size_t horizontal = 0;
+            float track_origin = 0, track_width = 1;
+            std::size_t last_match = std::string::npos;
             float origin_x = 0.0f;
             float origin_y = 0.0f;
             float scale = 1.0f;
@@ -107,11 +112,32 @@ public:
         float* scroll = scroll_;
         const float row_height = row_height_;
         const float viewport_width = width_;
-        const float viewport_height = height_;
+        const float track = std::max(1.0f, viewport_width - text_x_ - 15.0f);
+        const auto page = static_cast<std::size_t>(std::max(1.0f, track / 16.0f));
+        const auto longest = document->max_columns();
+        const auto max_x = longest > page ? longest - page : 0;
+        const float viewport_height = height_ - (max_x ? 12.0f : 0.0f);
         const bool dark = dark_;
         const auto tokens = tokens_;
         const auto* search_matches = search_matches_;
         const std::size_t active_match = active_match_;
+        const auto* current = search_matches && active_match < search_matches->size()
+            ? &(*search_matches)[active_match] : nullptr;
+        const auto offset = current ? current->offset : std::string::npos;
+        if (interaction.source.lock() != document || interaction.last_match != offset) {
+            interaction.source = document;
+            interaction.last_match = offset;
+            const auto column = current && current->line < document->lines().size()
+                ? document->lines()[current->line].column_at_byte(current->column) : 0;
+            interaction.horizontal = column >= page ? column - std::min<std::size_t>(column, 12) : 0;
+        }
+        interaction.horizontal = std::min(interaction.horizontal, max_x);
+        const auto window_for = [horizontal = interaction.horizontal,
+                                 document,
+                                 budget = static_cast<std::size_t>(std::max(256.0f, viewport_width * 2))](
+                                     std::size_t index, const std::string& text) {
+            return line_window(text, document->lines()[index].byte_at_column(horizontal), budget);
+        };
         const auto on_copy = on_copy_;
         if (folds != nullptr) folds->ensure_document(*document);
         const std::string fold_generation = folds != nullptr
@@ -132,9 +158,9 @@ public:
             .scrollbarGap(8.0f)
             .theme(tokens)
             .transition(eui::Transition{})
-            .contentKey(fold_generation)
+            .contentKey(fold_generation + ":" + std::to_string(interaction.horizontal) + ":" + std::to_string(offset))
             .onChange([scroll](float value) { *scroll = value; })
-            .row([document, selection, folds, visible_lines, dark, search_matches, active_match](
+            .row([document, selection, folds, visible_lines, dark, search_matches, active_match, window_for](
                      eui::Ui& row_ui,
                      const std::string& row_id,
                      std::int64_t index,
@@ -144,9 +170,9 @@ public:
                 const auto& line = document->lines()[line_index];
                 const FoldRegion* fold_region = document->fold_region_at(line_index);
                 const bool collapsed = folds != nullptr && folds->is_collapsed(line_index);
-                const std::size_t rendered_length = std::min(
-                    line.text.size(), max_rendered_line_bytes_);
-                const std::string rendered_text = line.text.substr(0, rendered_length);
+                const auto window = window_for(line_index, line.text);
+                const auto rendered_length = window.length;
+                const std::string rendered_text = line.text.substr(window.start, rendered_length);
                 const auto metrics = core::TextPrimitive::measureTextMetrics(
                     rendered_text, app::fonts::code(), 14.0f, 400);
                 if (search_matches != nullptr && !search_matches->empty()) {
@@ -160,9 +186,9 @@ public:
                          ++it) {
                         const std::size_t match_index = static_cast<std::size_t>(
                             std::distance(search_matches->begin(), it));
-                        const std::size_t start = std::min(it->column, rendered_length);
-                        const std::size_t end = std::min(
-                            rendered_length, start + it->length);
+                        if (it->column >= window.start + rendered_length) break;
+                        const auto start = window.local(it->column);
+                        const auto end = window.local(it->column + it->length);
                         if (start >= end) continue;
                         const float match_start_x = caretX(metrics, start);
                         const float match_end_x = caretX(metrics, end);
@@ -181,8 +207,8 @@ public:
                 }
 
                 auto columns = selection->columns_for_line(*document, line_index);
-                columns.first = std::min(columns.first, rendered_length);
-                columns.second = std::min(columns.second, rendered_length);
+                columns.first = window.local(columns.first);
+                columns.second = window.local(columns.second);
                 const bool newline = selection->includes_line_break_after(*document, line_index);
                 if (columns.first < columns.second || newline) {
                     const float selected_start_x = caretX(metrics, columns.first);
@@ -238,18 +264,19 @@ public:
 
                 for (std::size_t span_index = 0; span_index < line.spans.size(); ++span_index) {
                     const auto& span = line.spans[span_index];
-                    if (span.start >= rendered_length) break;
-                    const std::size_t span_length = std::min(
-                        span.length, rendered_length - span.start);
-                    const float span_start_x = caretX(metrics, span.start);
-                    const float span_end_x = caretX(metrics, span.start + span_length);
+                    if (span.start >= window.start + rendered_length) break;
+                    const auto start = window.local(span.start);
+                    const auto end = window.local(span.start + span.length);
+                    if (start >= end) continue;
+                    const float span_start_x = caretX(metrics, start);
+                    const float span_end_x = caretX(metrics, end);
                     row_ui.text(row_id + ".token." + std::to_string(span_index))
                         .position(text_x_ + span_start_x, 0.0f)
                         .size(std::max(
                                   1.0f,
                                   span_end_x - span_start_x),
                               height)
-                        .text(line.text.substr(span.start, span_length))
+                        .text(rendered_text.substr(start, end - start))
                         .fontFamily(app::fonts::code())
                         .fontSize(14.0f)
                         .verticalAlign(eui::VerticalAlign::Center)
@@ -281,7 +308,7 @@ public:
             .focusable()
             .cursor(core::CursorShape::Arrow)
             .onPress([document, selection, folds, visible_lines, scroll, row_height,
-                      hit_width, &interaction](
+                      hit_width, &interaction, window_for](
                          const core::PointerEvent& event,
                          const core::Rect& bounds) {
                 interaction.origin_y = bounds.y;
@@ -298,8 +325,8 @@ public:
                 const float local_x = std::max(
                     0.0f,
                     static_cast<float>(event.x - bounds.x) / interaction.scale);
-                const auto byte_column = byteOffsetAtX(
-                    document->lines()[line].text, local_x);
+                const auto& text = document->lines()[line].text;
+                const auto byte_column = byteOffsetAtX(text, window_for(line, text), local_x);
 
                 const auto now = std::chrono::steady_clock::now();
                 const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -325,7 +352,7 @@ public:
                 core::platform::requestUiUpdate();
             })
             .onDrag([document, selection, visible_lines, scroll, row_height,
-                     viewport_height, &interaction](
+                     viewport_height, &interaction, window_for](
                         const core::dsl::DragEvent& event) {
                 const float top = interaction.origin_y;
                 const float bottom = top + viewport_height * interaction.scale;
@@ -360,13 +387,20 @@ public:
                 selection->extend(
                     *document,
                     line,
-                    byteOffsetAtX(document->lines()[line].text, local_x));
+                    byteOffsetAtX(document->lines()[line].text, window_for(line, document->lines()[line].text), local_x));
                 core::platform::requestUiUpdate();
             })
             .onKeyEvent([document, selection, visible_lines, scroll, row_height,
-                          viewport_height, folds, on_copy](const core::KeyEvent& event) {
+                          viewport_height, folds, on_copy, &interaction, max_x](const core::KeyEvent& event) {
                 if (!event.isDown()) return false;
                 const auto key = event.key;
+                if (event.modifiers.shift && (key == core::InputKey::Left || key == core::InputKey::Right)) {
+                    auto& x = interaction.horizontal;
+                    x = key == core::InputKey::Left ? x - std::min<std::size_t>(x, 16)
+                        : std::min(x + 16, max_x);
+                    core::platform::requestUiUpdate();
+                    return true;
+                }
                 const bool copy = event.modifiers.shortcut() && key == core::InputKey::C;
                 const bool select_all = event.modifiers.shortcut() && key == core::InputKey::A;
                 if (!copy && !select_all && key != core::InputKey::Escape &&
@@ -428,6 +462,30 @@ public:
             })
             .build();
 
+        if (max_x) {
+            const float thumb = std::min(track, std::max(32.0f, track * page / longest));
+            const float travel = std::max(1.0f, track - thumb);
+            const float left = x_ + text_x_, top = y_ + viewport_height;
+            ui_.rect(id_ + ".horizontal.track").position(left, top + 3)
+                .size(track, 6).radius(3).color(tokens.border).build();
+            ui_.rect(id_ + ".horizontal.thumb")
+                .position(left + travel * interaction.horizontal / max_x, top + 3)
+                .size(thumb, 6).radius(3).color(tokens.primary).build();
+            const auto pan = [&interaction, max_x, track, travel, thumb](float x) {
+                const float local = (x - interaction.track_origin) * track / interaction.track_width;
+                interaction.horizontal = static_cast<std::size_t>(std::round(
+                    std::clamp((local - thumb / 2) / travel, 0.0f, 1.0f) * max_x));
+                core::platform::requestUiUpdate();
+            };
+            ui_.rect(id_ + ".horizontal.hit").position(left, top).size(track, 12)
+                .zIndex(20).color({0,0,0,0}).interactive()
+                .onPress([&interaction, pan](const core::PointerEvent& event, const core::Rect& bounds) {
+                    interaction.track_origin = bounds.x;
+                    interaction.track_width = std::max(1.0f, bounds.width);
+                    pan(event.x);
+                })
+                .onDrag([pan](const core::dsl::DragEvent& event) { pan(event.x); }).build();
+        }
         if (folds != nullptr && !document->fold_regions().empty()) {
             const std::size_t first = std::min(
                 visible_lines->size(),
@@ -461,7 +519,6 @@ public:
 
 private:
     static constexpr float text_x_ = 68.0f;
-    static constexpr std::size_t max_rendered_line_bytes_ = 16U * 1024U;
 
     static float caretX(
         const core::TextPrimitive::TextMetrics& metrics,
@@ -476,14 +533,13 @@ private:
         return metrics.caretX[std::min(index, metrics.caretX.size() - 1)];
     }
 
-    static std::size_t byteOffsetAtX(const std::string& value, float x) {
-        const std::string rendered = value.substr(
-            0, std::min(value.size(), max_rendered_line_bytes_));
+    static std::size_t byteOffsetAtX(const std::string& value, LineWindow window, float x) {
+        const std::string rendered = value.substr(window.start, window.length);
         const auto metrics = core::TextPrimitive::measureTextMetrics(
             rendered, app::fonts::code(), 14.0f, 400);
         const std::size_t count = std::min(
             metrics.byteIndices.size(), metrics.caretX.size());
-        if (count == 0) return 0;
+        if (count == 0) return window.start;
         std::size_t best = 0;
         float best_distance = std::fabs(x - metrics.caretX.front());
         for (std::size_t index = 1; index < count; ++index) {
@@ -493,7 +549,7 @@ private:
                 best_distance = distance;
             }
         }
-        return static_cast<std::size_t>(std::max(0, metrics.byteIndices[best]));
+        return window.start + static_cast<std::size_t>(std::max(0, metrics.byteIndices[best]));
     }
 
     static eui::Color tokenColor(TokenKind kind, bool dark) {

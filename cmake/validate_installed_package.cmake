@@ -35,6 +35,7 @@ set(required_licenses
     MD4C-MIT.md
     OCTICONS-MIT.txt
     PUGIXML-MIT.md
+    PCRE2.md
     TRAY-MIT.txt
     YAML-CPP-MIT.txt
     YYJSON-MIT.txt

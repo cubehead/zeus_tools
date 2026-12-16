@@ -1,4 +1,5 @@
 #include "zeus/toml_formatter.h"
+#include "json_conversion.h"
 
 #include "zeus/json_formatter.h"
 
@@ -321,7 +322,7 @@ FormatResult json_to_toml(const std::string& input) {
     const auto valid = format_json(input, 2);
     if (!valid.ok) return valid;
     try {
-        const YAML::Node root = YAML::Load(input);
+        const YAML::Node root = load_validated_json(input);
         if (!root.IsMap()) {
             return {false, {}, issue("JSON_TO_TOML_ROOT", "JSON to TOML requires an object at the root")};
         }

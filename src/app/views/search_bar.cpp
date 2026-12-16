@@ -58,10 +58,11 @@ void build_search_bar(eui::Ui& ui, const ViewContext& context) {
     const std::string count = total_matches == 0
         ? "0 / 0"
         : std::to_string(app_state.search.active_match + 1) + " / " +
-              std::to_string(total_matches);
+              std::to_string(total_matches) + (app_state.search.truncated ? "+" : "");
     const float bottom_inner_width = content_width - 12.0f;
+    const float count_width = total_matches >= 1000 ? 120.0f : 68.0f;
     const float search_width = std::clamp(content_width * 0.35f, 150.0f, 380.0f);
-    const float status_width = std::max(52.0f, bottom_inner_width - search_width - 361.0f);
+    const float status_width = std::max(52.0f, bottom_inner_width - search_width - 303.0f - count_width);
 #if defined(__APPLE__)
     const std::string search_placeholder =
         std::string(tr(i18n::Text::SearchResult)) + "  ·  ⌘F";
@@ -153,7 +154,7 @@ void build_search_bar(eui::Ui& ui, const ViewContext& context) {
                 .build();
 
             ui.text("bottom.match.count")
-                .size(58.0f, 34.0f)
+                .size(count_width, 34.0f)
                 .text(count)
                 .fontSize(14.0f)
                 .verticalAlign(eui::VerticalAlign::Center)

@@ -1,6 +1,7 @@
 #include "processing_service.h"
 #include "processing_registry.h"
 
+#include <algorithm>
 #include <chrono>
 #include <utility>
 
@@ -57,11 +58,11 @@ AnalysisResult analyze(const AnalysisRequest& request) {
         csv_output.process.output_kind = zeus::ContentKind::Csv;
         csv_output.process.label = "CSV";
         if (parsed.ok) {
-            // The desktop renders CsvDocument directly. Retaining a second TSV
+            // The desktop renders CsvDocument directly. Retaining a second CSV
             // copy adds substantial latency and memory for multi-megabyte input;
             // non-presentation callers such as the CLI still receive text.
             if (!request.build_presentation) {
-                csv_output.process.value = parsed.document.to_tsv();
+                csv_output.process.value = parsed.document.to_csv();
             }
             csv_output.csv = std::make_shared<zeus::CsvDocument>(
                 std::move(parsed.document));
@@ -92,6 +93,29 @@ AnalysisResult analyze(const AnalysisRequest& request) {
          (auto_input && request.csv_delimiter_index != 0))) {
         auto parsed = zeus::parse_csv(
             request.input, csv_delimiter_for(request.csv_delimiter_index), true);
+        if (!parsed.ok && override_mode == zeus::ProcessingMode::Csv) {
+            // Explicit CSV can have one column or only a header. Keep rejecting
+            // ragged rows; never loosen the scoring used for automatic detection.
+            const char delimiter = request.csv_delimiter_index == 0
+                ? ',' : csv_delimiter_for(request.csv_delimiter_index);
+            auto explicit_csv = zeus::parse_csv(request.input, delimiter, false);
+            bool ambiguous = false;
+            if (explicit_csv.ok && !request.csv_delimiter_index &&
+                explicit_csv.document.rows.front().size() == 1) {
+                bool quoted = false;
+                for (char ch : request.input) {
+                    if (ch == '"') quoted = !quoted;
+                    if (!quoted && (ch == ';' || ch == '|' || ch == '\t')) {
+                        ambiguous = true;
+                        break;
+                    }
+                }
+            }
+            if (!ambiguous && explicit_csv.ok && std::all_of(explicit_csv.document.rows.begin(),
+                    explicit_csv.document.rows.end(), [&](const auto& row) {
+                        return row.size() == explicit_csv.document.rows.front().size();
+                    })) parsed = std::move(explicit_csv);
+        }
         if (parsed.ok || override_mode == zeus::ProcessingMode::Csv) {
             return finish_csv(std::move(parsed), zeus::ContentKind::Csv);
         }
@@ -120,7 +144,7 @@ AnalysisResult analyze(const AnalysisRequest& request) {
             ? output.process.value : request.input;
         const char delimiter = converted_to_csv
             ? ',' : csv_delimiter_for(request.csv_delimiter_index);
-        auto parsed = zeus::parse_csv(table_source, delimiter, true);
+        auto parsed = zeus::parse_csv(table_source, delimiter, !converted_to_csv);
         if (parsed.ok) {
             output.process.ok = true;
             output.process.output_kind = zeus::ContentKind::Csv;
@@ -129,8 +153,8 @@ AnalysisResult analyze(const AnalysisRequest& request) {
                 output.process.detected = zeus::ContentKind::Csv;
             }
             output.process.label = converted_to_csv ? "JSON → CSV" : "CSV";
-            output.process.value = request.build_presentation
-                ? std::string{} : parsed.document.to_tsv();
+            if (request.build_presentation) output.process.value.clear();
+            else if (!converted_to_csv) output.process.value = parsed.document.to_csv();
             output.csv = std::make_shared<zeus::CsvDocument>(std::move(parsed.document));
             output.process.error_code.clear();
             output.process.error_message.clear();

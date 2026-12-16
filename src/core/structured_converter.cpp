@@ -1,4 +1,6 @@
 #include "zeus/structured_converter.h"
+#include "json_conversion.h"
+#include "zeus/processing_limits.h"
 
 #include "zeus/yaml_formatter.h"
 #include "zeus/xml_formatter.h"
@@ -9,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <string>
 
@@ -119,6 +122,9 @@ void emit_json_node_as_yaml(const YAML::Node& node, YAML::Emitter& emitter) {
 void append_xml_escaped(std::string& output, const std::string& value, bool attribute) {
     for (const unsigned char ch : value) {
         switch (ch) {
+        case '\r': output += "&#13;"; break;
+        case '\n': output += attribute ? "&#10;" : "\n"; break;
+        case '\t': output += attribute ? "&#9;" : "\t"; break;
         case '&': output += "&amp;"; break;
         case '<': output += "&lt;"; break;
         case '>': output += "&gt;"; break;
@@ -223,7 +229,13 @@ void xml_element_to_json(const pugi::xml_node& element, std::string& output,
         }
     }
 
-    const bool meaningful_text = has_non_whitespace(text);
+    bool preserve = false;
+    for (auto ancestor = element; ancestor; ancestor = ancestor.parent()) {
+        const auto space = ancestor.attribute("xml:space");
+        if (space) { preserve = std::string_view(space.value()) == "preserve"; break; }
+    }
+    const bool meaningful_text = has_non_whitespace(text) ||
+        (!text.empty() && (preserve || element_children.empty()));
     const bool has_attributes = element.first_attribute();
     const bool has_elements = !element_children.empty();
     if (!has_attributes && !has_elements) {
@@ -233,13 +245,12 @@ void xml_element_to_json(const pugi::xml_node& element, std::string& output,
 
     std::vector<XmlChildGroup> groups;
     if (!meaningful_text) {
+        std::unordered_map<std::string, std::size_t> positions;
         for (const auto& child : element_children) {
             const std::string name = child.name();
-            const auto found = std::find_if(groups.begin(), groups.end(), [&](const XmlChildGroup& group) {
-                return group.name == name;
-            });
-            if (found == groups.end()) groups.push_back({name, {child}});
-            else found->nodes.push_back(child);
+            const auto [it, inserted] = positions.emplace(name, groups.size());
+            if (inserted) groups.push_back({name, {}});
+            groups[it->second].nodes.push_back(child);
         }
     }
 
@@ -408,7 +419,7 @@ std::string json_node_cell(const YAML::Node& node) {
 }
 
 void append_csv_cell(std::string& output, const std::string& value) {
-    const bool quote = value.find_first_of(",\"\r\n") != std::string::npos;
+    const bool quote = value.empty() || value.find_first_of(",;|\"\r\n\t") != std::string::npos;
     if (!quote) {
         output += value;
         return;
@@ -435,7 +446,7 @@ FormatResult json_to_yaml(const std::string& input, int indent_width) {
     const auto json = format_json(input, 2);
     if (!json.ok) return json;
     try {
-        const YAML::Node root = YAML::Load(json.value);
+        const YAML::Node root = load_validated_json(json.value);
         YAML::Emitter emitter;
         emitter.SetIndent(static_cast<std::size_t>(std::max(1, indent_width)));
         emit_json_node_as_yaml(root, emitter);
@@ -452,7 +463,7 @@ FormatResult json_to_xml(const std::string& input, int indent_width) {
     const auto json = format_json(input, 2);
     if (!json.ok) return json;
     try {
-        const YAML::Node root = YAML::Load(json.value);
+        const YAML::Node root = load_validated_json(json.value);
         std::string compact;
         append_json_xml_value(root, "root", nullptr, compact);
         const auto xml = format_xml(compact, indent_width);
@@ -471,7 +482,7 @@ FormatResult xml_to_json(const std::string& input, int indent_width) {
 
     pugi::xml_document document;
     const unsigned int flags = pugi::parse_default | pugi::parse_comments |
-                               pugi::parse_pi | pugi::parse_declaration;
+                               pugi::parse_pi | pugi::parse_declaration | pugi::parse_ws_pcdata;
     const auto parsed = document.load_buffer(
         input.data(), input.size(), flags, pugi::encoding_utf8);
     if (!parsed) {
@@ -484,10 +495,10 @@ FormatResult xml_to_json(const std::string& input, int indent_width) {
     }
 
     std::string output = "{\n";
-    indent(output, 1, std::max(1, indent_width));
+    // format_json performs the final indentation; keep the intermediate compact.
     append_json_string(output, root.name());
     output += ": ";
-    xml_element_to_json(root, output, 1, std::max(1, indent_width));
+    xml_element_to_json(root, output, 1, 0);
     output += "\n}";
     const auto json = format_json(output, std::max(1, indent_width));
     if (!json.ok) {
@@ -500,7 +511,13 @@ FormatResult json_to_csv(const std::string& input) {
     const auto json = format_json(input, 2);
     if (!json.ok) return json;
     try {
-        const YAML::Node root = YAML::Load(json.value);
+        const YAML::Node root = load_validated_json(json.value);
+        const auto duplicate_key = [](const YAML::Node& item) {
+            std::unordered_set<std::string> seen;
+            for (const auto& entry : item)
+                if (!seen.insert(entry.first.Scalar()).second) return true;
+            return false;
+        };
         std::string output;
         if (root.IsSequence()) {
             bool all_maps = root.size() != 0;
@@ -513,12 +530,16 @@ FormatResult json_to_csv(const std::string& input) {
                 std::vector<std::string> headers;
                 std::unordered_map<std::string, std::size_t> positions;
                 for (const auto& item : root) {
+                    if (duplicate_key(item))
+                        return {false, {}, conversion_issue("CSV_DUPLICATE_KEY", "Duplicate JSON field in CSV row")};
                     for (const auto& entry : item) {
                         if (!entry.first.IsScalar()) continue;
                         const std::string key = entry.first.Scalar();
                         if (positions.emplace(key, headers.size()).second) headers.push_back(key);
                     }
                 }
+                if (headers.empty() || headers.size() > max_csv_cells / (root.size() + 1))
+                    return {false, {}, conversion_issue("CSV_SIZE", "Empty or oversized CSV table")};
                 append_csv_row(output, headers);
                 for (const auto& item : root) {
                     std::vector<std::string> row(headers.size());
@@ -532,6 +553,8 @@ FormatResult json_to_csv(const std::string& input) {
             } else if (all_sequences) {
                 std::size_t columns = 0;
                 for (const auto& row : root) columns = std::max(columns, row.size());
+                if (!columns || columns > max_csv_cells / (root.size() + 1))
+                    return {false, {}, conversion_issue("CSV_SIZE", "Empty or oversized CSV table")};
                 std::vector<std::string> header(columns);
                 for (std::size_t i = 0; i < columns; ++i) header[i] = "column" + std::to_string(i + 1);
                 append_csv_row(output, header);
@@ -545,6 +568,8 @@ FormatResult json_to_csv(const std::string& input) {
                 for (const auto& item : root) append_csv_row(output, {json_node_cell(item)});
             }
         } else if (root.IsMap()) {
+            if (duplicate_key(root))
+                return {false, {}, conversion_issue("CSV_DUPLICATE_KEY", "Duplicate JSON field in CSV object")};
             append_csv_row(output, {"key", "value"});
             for (const auto& entry : root) {
                 append_csv_row(output, {entry.first.Scalar(), json_node_cell(entry.second)});

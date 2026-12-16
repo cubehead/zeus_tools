@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
-#include <regex>
+#include "regex_search.h"
 #include <utility>
 
 namespace zeus {
@@ -253,7 +253,7 @@ HighlightedDocument HighlightedDocument::json(std::string text) {
                 ++i;
             }
         }
-        document.lines_.push_back(std::move(line));
+        document.append_line(std::move(line));
         if (line_end == std::string::npos) {
             break;
         }
@@ -353,7 +353,7 @@ HighlightedDocument HighlightedDocument::xml(std::string text) {
                    (!in_tag || std::isspace(static_cast<unsigned char>(line.text[i])))) ++i;
             push_span(line, start, i - start, TokenKind::Plain);
         }
-        document.lines_.push_back(std::move(line));
+        document.append_line(std::move(line));
         if (line_end == std::string::npos) break;
         line_start = line_end + 1;
     }
@@ -418,7 +418,7 @@ HighlightedDocument HighlightedDocument::yaml(std::string text) {
                 push_span(line, start, i - start, kind);
             }
         }
-        document.lines_.push_back(std::move(line));
+        document.append_line(std::move(line));
         if (line_end == std::string::npos) break;
         line_start = line_end + 1;
     }
@@ -489,7 +489,7 @@ HighlightedDocument HighlightedDocument::toml(std::string text) {
                 push_span(line, start, index - start, kind);
             }
         }
-        document.lines_.push_back(std::move(line));
+        document.append_line(std::move(line));
         if (line_end == std::string::npos) break;
         line_start = line_end + 1;
     }
@@ -508,7 +508,7 @@ HighlightedDocument HighlightedDocument::plain(std::string text) {
         TextLine line;
         line.text = document.text_.substr(line_start, end - line_start);
         push_span(line, 0, line.text.size(), TokenKind::Plain);
-        document.lines_.push_back(std::move(line));
+        document.append_line(std::move(line));
         if (line_end == std::string::npos) break;
         line_start = line_end + 1;
     }
@@ -617,11 +617,53 @@ std::size_t TextFoldState::visible_index(
     return static_cast<std::size_t>(std::distance(visible.begin(), it));
 }
 
+namespace {
+constexpr std::size_t stride = 128;
+bool continuation(char c) { return (static_cast<unsigned char>(c) & 0xc0) == 0x80; }
+}
+
+void HighlightedDocument::append_line(TextLine line) {
+    for (std::size_t i = 0; i < line.text.size(); ++i) {
+        if (continuation(line.text[i])) continue;
+        if (line.columns % stride == 0 && line.text.size() > stride) {
+            line.checkpoints.push_back(i);
+        }
+        ++line.columns;
+    }
+    max_columns_ = std::max(max_columns_, line.columns);
+    lines_.push_back(std::move(line));
+}
+
+std::size_t TextLine::byte_at_column(std::size_t column) const {
+    if (column >= columns) return text.size();
+    if (columns == text.size()) return column;
+    const auto block = column / stride;
+    auto pos = block < checkpoints.size() ? checkpoints[block] : block * stride;
+    for (auto n = column % stride; n && pos < text.size(); --n) {
+        ++pos;
+        while (pos < text.size() && continuation(text[pos])) ++pos;
+    }
+    return pos;
+}
+
+std::size_t TextLine::column_at_byte(std::size_t byte) const {
+    if (byte >= text.size()) return columns;
+    if (columns == text.size()) return byte;
+    const auto next = std::upper_bound(checkpoints.begin(), checkpoints.end(), byte);
+    const std::size_t block = next == checkpoints.begin() ? 0 :
+        static_cast<std::size_t>(next - checkpoints.begin() - 1);
+    auto column = block * stride;
+    for (auto i = block < checkpoints.size() ? checkpoints[block] : column; i < byte; ++i)
+        if (!continuation(text[i])) ++column;
+    return column;
+}
+
 std::vector<SearchMatch> HighlightedDocument::search(
     const std::string& query,
     bool case_sensitive,
     bool use_regex,
-    std::string* error) const {
+    std::string* error, SearchOptions options) const {
+    if (options.truncated) *options.truncated = false;
     if (error != nullptr) {
         error->clear();
     }
@@ -640,24 +682,22 @@ std::vector<SearchMatch> HighlightedDocument::search(
     };
 
     if (use_regex) {
-        try {
-            const auto flags = case_sensitive ? std::regex::ECMAScript : (std::regex::ECMAScript | std::regex::icase);
-            const std::regex expression(query, flags);
-            for (std::sregex_iterator it(text_.begin(), text_.end(), expression), end; it != end; ++it) {
-                append_match(static_cast<std::size_t>(it->position()), static_cast<std::size_t>(it->length()));
-            }
-        } catch (const std::regex_error& exception) {
-            if (error != nullptr) {
-                *error = exception.what();
-            }
-        }
+        RegexSearch expression(query, case_sensitive, options, error);
+        expression.scan(text_, [&](std::size_t start, std::size_t length) {
+            if (options.stop(matches.size())) return false;
+            append_match(start, length);
+            return true;
+        });
+        if (error && !error->empty()) matches.clear();
         return matches;
     }
 
-    const std::string haystack = case_sensitive ? text_ : lower_ascii(text_);
+    const std::string folded = case_sensitive ? std::string{} : lower_ascii(text_);
+    const std::string& haystack = case_sensitive ? text_ : folded;
     const std::string needle = case_sensitive ? query : lower_ascii(query);
     std::size_t position = 0;
     while ((position = haystack.find(needle, position)) != std::string::npos) {
+        if (options.stop(matches.size())) break;
         append_match(position, needle.size());
         position += std::max<std::size_t>(needle.size(), 1);
     }

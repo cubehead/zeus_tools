@@ -6,15 +6,41 @@ semantic versioning after the first stable release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
 ### Changed
 
+- Regex search now uses PCRE2 10.50 with Unicode matching, cancellation
+  checks and bounded matching resources. Long results have a draggable
+  horizontal scrollbar and character-based navigation.
+- **CSV compatibility:** table exports and CLI CSV results now use comma-separated
+  records with quoted fields instead of flattened TSV. Whole-table clipboard
+  copy remains TSV. A digest of the table result uses the exported CSV bytes.
+- Text and CSV search retain the first 10,000 matches and show a plus sign
+  when more exist. Use Shift+Left/Right in a focused text result to pan.
+- Updated pugixml to 1.16 and toml++ to 3.5.1. HMAC keys now use EUI's password
+  field, with copying, cutting and edit history disabled.
 - Base64 PNG/JPEG previews now decode directly from the same bytes used for
   export, without rebuilding a Data URL or passing it through each redraw.
-- Upgraded EUI-NEO from 0.5.3 to 0.6.5 and migrated keyboard input to separate
+- Upgraded EUI-NEO from 0.5.3 to 0.6.7 and migrated keyboard input to separate
   key/text events, using native focus navigation and activation.
 
 ### Fixed
 
+- Preserve whitespace-only XML content and character references during
+  formatting. Reject unknown entities and text outside the root without
+  treating declaration-like text in comments or CDATA as declarations.
+- Reject inconsistent table widths, stray quotes and duplicate JSON fields
+  that would overwrite CSV cells. Quote alternative delimiters on export so
+  single-column tables can be reopened without splitting their values.
+- Preserve embedded tabs, quotes and newlines in CSV files, and allow one-column
+  JSON conversions. JSON conversions to YAML, XML, TOML and CSV now accept
+  escaped UTF-16 surrogate pairs without decoding literal backslashes twice.
+- Reject duplicate XML attributes and excessive nesting. Bound JSON/XML
+  formatted output and CSV cell counts. Search can reveal long-line matches
+  beyond the old 16 KiB prefix without splitting UTF-8 characters.
+- Use Unicode file paths on Windows and replace the export destination only
+  after the new file has been written and closed successfully.
 - Editing the input retires the previous result immediately: copy, export and
   search no longer act on hidden data. Late analysis or image callbacks cannot
   replace a newer result or an explicitly requested digest.
@@ -296,7 +322,8 @@ semantic versioning after the first stable release.
 
 - XML DTD/entity rejection, constrained YAML parsing and local-only processing.
 
-[Unreleased]: https://github.com/cubehead/zeus_tools/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/cubehead/zeus_tools/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/cubehead/zeus_tools/releases/tag/v1.1.0
 [1.0.0]: https://github.com/cubehead/zeus_tools/releases/tag/v1.0.0
 [0.2.1]: https://github.com/cubehead/zeus_tools/releases/tag/v0.2.1
 [0.2.0]: https://github.com/cubehead/zeus_tools/releases/tag/v0.2.0

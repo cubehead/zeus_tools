@@ -1,24 +1,37 @@
 #include "zeus/xml_formatter.h"
+#include "zeus/processing_limits.h"
+#include <unordered_set>
+#include <string_view>
+#include <stdexcept>
 
 #include <pugixml.hpp>
 
 #include <algorithm>
-#include <cctype>
+#include <charconv>
 #include <string>
 
 namespace zeus {
 namespace {
 
-std::string lower_ascii(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
-    return value;
+bool valid_reference(std::string_view name) {
+    if (name == "amp" || name == "lt" || name == "gt" || name == "quot" || name == "apos") return true;
+    if (name.size() < 2 || name.front() != '#') return false;
+    const bool hex = name[1] == 'x';
+    name.remove_prefix(hex ? 2 : 1);
+    unsigned cp = 0;
+    const auto end = name.data() + name.size();
+    const auto parsed = std::from_chars(name.data(), end, cp, hex ? 16 : 10);
+    return parsed.ec == std::errc{} && parsed.ptr == end &&
+        (cp == 9 || cp == 10 || cp == 13 || (cp >= 32 && cp <= 0xd7ff) ||
+         (cp >= 0xe000 && cp <= 0xfffd) || (cp >= 0x10000 && cp <= 0x10ffff));
 }
 
 void append_escaped(std::string& output, const char* value, bool attribute) {
     for (const unsigned char ch : std::string(value)) {
         switch (ch) {
+        case '\r': output += "&#13;"; break;
+        case '\n': output += attribute ? "&#10;" : "\n"; break;
+        case '\t': output += attribute ? "&#9;" : "\t"; break;
         case '&': output += "&amp;"; break;
         case '<': output += "&lt;"; break;
         case '>': output += "&gt;"; break;
@@ -41,6 +54,7 @@ bool has_mixed_text(const pugi::xml_node& node) {
 
 void serialize_node(const pugi::xml_node& node, std::string& output,
                     int depth, int width, bool pretty) {
+    if (output.size() > max_formatted_bytes) throw std::length_error("XML output limit");
     switch (node.type()) {
     case pugi::node_declaration:
         output += "<?";
@@ -69,7 +83,8 @@ void serialize_node(const pugi::xml_node& node, std::string& output,
             break;
         }
         output.push_back('>');
-        const bool mixed = has_mixed_text(node);
+        const bool mixed = has_mixed_text(node) ||
+            std::string_view(node.attribute("xml:space").value()) == "preserve";
         if (pretty && !mixed) output.push_back('\n');
         for (auto child = node.first_child(); child; child = child.next_sibling()) {
             if (pretty && !mixed) indent(output, depth + 1, width);
@@ -129,17 +144,40 @@ ParseIssue issue_at(const std::string& input, const char* code, const std::strin
 } // namespace
 
 FormatResult format_xml(const std::string& input, int indent_width) {
-    const std::string lowered = lower_ascii(input);
-    const auto unsafe = std::min(
-        lowered.find("<!doctype"), lowered.find("<!entity"));
-    if (unsafe != std::string::npos) {
-        return {false, {}, issue_at(input, "XML_UNSAFE_DECLARATION",
-            "DOCTYPE and ENTITY declarations are disabled", unsafe)};
+    // pugixml deliberately tolerates unknown entities. Check references before
+    // expansion, skipping regions where XML treats ampersands as literal data.
+    const std::string_view source(input);
+    if (const auto nul = source.find('\0'); nul != source.npos)
+        return {false, {}, issue_at(input, "INVALID_XML", "NUL in XML", nul)};
+    for (std::size_t i = 0; i < source.size();) {
+        if (source[i] == '<') {
+            std::string_view end;
+            std::size_t prefix = 0;
+            if (source.substr(i, 4) == "<!--") { prefix = 4; end = "-->"; }
+            else if (source.substr(i, 9) == "<![CDATA[") { prefix = 9; end = "]]>"; }
+            else if (source.substr(i, 2) == "<?") { prefix = 2; end = "?>"; }
+            else if (source.substr(i, 2) == "<!")
+                return {false, {}, issue_at(input, "XML_UNSAFE_DECLARATION",
+                    "DOCTYPE and ENTITY declarations are disabled", i)};
+            if (prefix) {
+                const auto close = source.find(end, i + prefix);
+                if (close == source.npos) return {false, {}, issue_at(input, "INVALID_XML", "Unclosed markup", i)};
+                i = close + end.size();
+                continue;
+            }
+        } else if (source[i] == '&') {
+            const auto close = source.find(';', i + 1);
+            if (close == source.npos || !valid_reference(source.substr(i + 1, close - i - 1)))
+                return {false, {}, issue_at(input, "XML_REFERENCE", "Invalid XML reference", i)};
+            i = close;
+        }
+        ++i;
     }
 
     pugi::xml_document document;
     const unsigned int flags = pugi::parse_default | pugi::parse_comments |
-                               pugi::parse_pi | pugi::parse_declaration;
+                               pugi::parse_pi | pugi::parse_declaration |
+                               pugi::parse_fragment | pugi::parse_ws_pcdata;
     const pugi::xml_parse_result parsed = document.load_buffer(
         input.data(), input.size(), flags, pugi::encoding_utf8);
     if (!parsed) {
@@ -150,12 +188,38 @@ FormatResult format_xml(const std::string& input, int indent_width) {
     std::size_t root_count = 0;
     for (const auto& child : document.children()) {
         if (child.type() == pugi::node_element) ++root_count;
+        if (child.type() == pugi::node_cdata ||
+            (child.type() == pugi::node_pcdata &&
+             std::string_view(child.value()).find_first_not_of(" \t\r\n") != std::string_view::npos))
+            return {false, {}, issue_at(input, "INVALID_XML_ROOT", "Text outside XML root",
+                static_cast<std::size_t>(child.offset_debug()))};
     }
     if (root_count != 1) {
         return {false, {}, issue_at(input, "INVALID_XML_ROOT",
             "XML must contain exactly one root element", 0)};
     }
 
+    std::size_t count = 0, depth = 1;
+    for (auto node = document.first_child(); node;) {
+        if (depth > 128 || ++count > 500000)
+            return {false, {}, issue_at(input, "XML_LIMIT", "XML exceeds depth or node limit", 0)};
+        std::unordered_set<std::string_view> attributes;
+        for (auto attr : node.attributes()) {
+            if (!attributes.insert(attr.name()).second)
+                return {false, {}, issue_at(input, "XML_DUPLICATE_ATTRIBUTE",
+                    "Duplicate XML attribute", static_cast<std::size_t>(node.offset_debug()))};
+        }
+        if (node.first_child()) {
+            node = node.first_child();
+            ++depth;
+        } else {
+            while (node && !node.next_sibling()) {
+                node = node.parent();
+                if (depth) --depth;
+            }
+            if (node) node = node.next_sibling();
+        }
+    }
     FormatResult result;
     result.ok = true;
     bool first = true;
@@ -163,7 +227,13 @@ FormatResult format_xml(const std::string& input, int indent_width) {
         if (child.type() != pugi::node_declaration && child.type() != pugi::node_element &&
             child.type() != pugi::node_comment && child.type() != pugi::node_pi) continue;
         if (!first) result.value.push_back('\n');
-        serialize_node(child, result.value, 0, std::max(0, indent_width), true);
+        try {
+            serialize_node(child, result.value, 0, std::clamp(indent_width, 0, 8), true);
+        } catch (const std::length_error&) {
+            return {false, {}, issue_at(input, "XML_OUTPUT_LIMIT", "Formatted XML exceeds 64 MiB", 0)};
+        }
+        if (result.value.size() > max_formatted_bytes)
+            return {false, {}, issue_at(input, "XML_OUTPUT_LIMIT", "Formatted XML exceeds 64 MiB", 0)};
         first = false;
     }
     return result;

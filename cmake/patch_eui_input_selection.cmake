@@ -21,7 +21,7 @@ function(zeus_replace_once relative_path before after)
 endfunction()
 
 
-# Input callbacks layered on the v0.6.5 KeyEvent/TextInputEvent API.
+# Input callbacks layered on the v0.6.7 KeyEvent/TextInputEvent API.
 # A composing IME owns Return: it can commit either a candidate or literal
 # preedit text. Do not also insert a newline or submit a single-line field.
 zeus_replace_once("components/input.h"
@@ -113,8 +113,8 @@ zeus_replace_once("components/input.h"
                         if (allowMultiline)]=])
 
 zeus_replace_once("components/input.h"
-[=[hit.onKeyEvent([&state, allowMultiline, onChange, onEnter, width, inset, fontSize, fontFamily, textHeight]]=]
-[=[hit.onKeyEvent([&state, allowMultiline, onChange, onEnter, width, inset, fontSize, fontFamily, textHeight, onSelectionChange, onCopy, onSelectAll, onHistory]]=])
+[=[hit.onKeyEvent([&state, allowMultiline, password, onChange, onEnter, width, inset, fontSize, fontFamily, textHeight]]=]
+[=[hit.onKeyEvent([&state, allowMultiline, password, onChange, onEnter, width, inset, fontSize, fontFamily, textHeight, onSelectionChange, onCopy, onSelectAll, onHistory]]=])
 
 zeus_replace_once("components/input.h"
 [=[                        if (undo || redo) {]=]
@@ -141,7 +141,7 @@ zeus_replace_once("components/input.h"
 
 zeus_replace_once("components/input.h"
 [=[InputModel::copySelection(state);]=]
-[=[if (onCopy) onCopy(); else InputModel::copySelection(state);]=])
+[=[{ if (onCopy) onCopy(); else InputModel::copySelection(state); }]=])
 
 zeus_replace_once("components/input.h"
 [=[                        return handled;]=]

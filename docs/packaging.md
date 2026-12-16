@@ -12,7 +12,7 @@ macOS 最低系统版本由 `ZEUS_MACOS_MIN_VERSION` 统一控制，默认 12.0�
 Mach-O deployment target 与 `LSMinimumSystemVersion`，产物校验器会拒绝两者不一致的包。
 
 `v1.0.0` 已发布 macOS arm64 DMG 和 Windows x64 Portable ZIP。macOS 发布产物在
-本机完成构建与磁盘映像验证，Windows 发布产物使用 MinGW-w64 交叉构建。当前源码的
+本机完成构建与磁盘映像验证，Windows 发布产物使用 MinGW-w64 交叉构建。该历史版本的
 Windows 候选包又在 Windows 11 使用 MinGW-w64 和 Visual Studio 2022/MSVC 原生
 构建，并完成 ZIP、PE 架构、GUI 子系统、VersionInfo、资源、系统 DLL 依赖、
 CLI/GUI 启动和 IME 验证。Windows 10 真机验证仍待完成；当前策略不要求签名。
@@ -39,7 +39,7 @@ CLI/GUI 启动和 IME 验证。Windows 10 真机验证仍待完成；当前策�
 
 ## macOS 打包
 
-首次配置时可指定本地 EUI-NEO v0.6.5 源码，避免重复下载：
+首次配置时可指定本地 EUI-NEO v0.6.7 源码，避免重复下载：
 
 ```sh
 cmake --preset package-macos \
@@ -54,7 +54,7 @@ cmake --build build/package-macos --target package
 
 ```sh
 ./scripts/check-package.sh macos \
-  build/package-macos/packages/Zeus-Tools-1.0.0-macOS-arm64.dmg
+  build/package-macos/packages/Zeus-Tools-1.1.0-macOS-arm64.dmg
 ```
 
 如有 Developer ID Application 证书，在配置阶段显式传入：
@@ -67,10 +67,10 @@ cmake --preset package-macos \
 配置会在生成 DMG 前对 `.app` 启用 Hardened Runtime、时间戳和深度签名。公证凭据不写入仓库；建议使用 Keychain Profile：
 
 ```sh
-xcrun notarytool submit Zeus-Tools-1.0.0-macOS-arm64.dmg \
+xcrun notarytool submit Zeus-Tools-1.1.0-macOS-arm64.dmg \
   --keychain-profile ZEUS_NOTARY --wait
-xcrun stapler staple Zeus-Tools-1.0.0-macOS-arm64.dmg
-spctl --assess --type open --context context:primary-signature -v Zeus-Tools-1.0.0-macOS-arm64.dmg
+xcrun stapler staple Zeus-Tools-1.1.0-macOS-arm64.dmg
+spctl --assess --type open --context context:primary-signature -v Zeus-Tools-1.1.0-macOS-arm64.dmg
 ```
 
 若需 Intel 包，在 Intel runner 原生构建；若要 Universal 2，需先确认 EUI-NEO 及全部静态依赖均支持 `arm64;x86_64`，再使用 `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`。
@@ -112,7 +112,7 @@ Windows 资源脚本会嵌入应用图标、产品名、语义版本、构建号
 
 ```sh
 ./scripts/check-package.sh windows \
-  build/package-windows/packages/Zeus-Tools-1.0.0-Windows-x86_64-portable.zip
+  build/package-windows/packages/Zeus-Tools-1.1.0-Windows-x86_64-portable.zip
 ```
 
 Windows 原生环境也可以先解压 ZIP，再使用相同命令把第二个参数指向解压根目录。
@@ -122,7 +122,7 @@ VersionInfo、CLI 和 GUI 启动验收：
 
 ```powershell
 .\scripts\check-package.ps1 `
-  build\package-windows\packages\Zeus-Tools-1.0.0-Windows-AMD64-portable.zip
+  build\package-windows\packages\Zeus-Tools-1.1.0-Windows-AMD64-portable.zip
 ```
 
 正式签名版本追加 `-RequireSignature`；只做服务器或无桌面环境检查时可追加
@@ -139,7 +139,7 @@ VersionInfo、CLI 和 GUI 启动验收：
 cmake --build build/package-windows --target package
 
 .\scripts\check-package.ps1 `
-  build\package-windows\packages\Zeus-Tools-1.0.0-Windows-AMD64-portable.zip `
+  build\package-windows\packages\Zeus-Tools-1.1.0-Windows-AMD64-portable.zip `
   -RequireSignature
 ```
 

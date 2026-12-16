@@ -4,7 +4,8 @@
 #include <array>
 #include <cmath>
 #include <cctype>
-#include <regex>
+#include "regex_search.h"
+#include <optional>
 
 namespace zeus {
 namespace {
@@ -16,8 +17,10 @@ CsvParseResult parse_with_delimiter(const std::string& input, char delimiter) {
     std::string field;
     bool quoted = false;
     bool after_quote = false;
+    std::size_t cells = 0;
 
     auto finish_field = [&] {
+        ++cells;
         row.push_back(std::move(field));
         field.clear();
         after_quote = false;
@@ -29,6 +32,10 @@ CsvParseResult parse_with_delimiter(const std::string& input, char delimiter) {
     };
 
     for (std::size_t i = 0; i < input.size(); ++i) {
+        if (cells >= max_csv_cells) {
+            result.error = "CSV exceeds the cell limit";
+            return result;
+        }
         const char ch = input[i];
         if (quoted) {
             if (ch == '"') {
@@ -48,7 +55,11 @@ CsvParseResult parse_with_delimiter(const std::string& input, char delimiter) {
             result.error = "Unexpected character after closing quote";
             return result;
         }
-        if (ch == '"' && field.empty()) {
+        if (ch == '"' && !field.empty()) {
+            result.error = "Unexpected quote in unquoted field";
+            return result;
+        }
+        if (ch == '"') {
             quoted = true;
         } else if (ch == delimiter) {
             finish_field();
@@ -63,10 +74,10 @@ CsvParseResult parse_with_delimiter(const std::string& input, char delimiter) {
         result.error = "Unterminated quoted field";
         return result;
     }
-    if (!field.empty() || !row.empty() || (!input.empty() && input.back() == delimiter)) finish_row();
-    while (!result.document.rows.empty() && result.document.rows.back().size() == 1 &&
-           result.document.rows.back().front().empty()) {
-        result.document.rows.pop_back();
+    if (after_quote || !field.empty() || !row.empty() || (!input.empty() && input.back() == delimiter)) finish_row();
+    if (cells > max_csv_cells) {
+        result.error = "CSV exceeds the cell limit";
+        return result;
     }
     result.ok = !result.document.rows.empty();
     return result;
@@ -74,19 +85,35 @@ CsvParseResult parse_with_delimiter(const std::string& input, char delimiter) {
 
 double table_score(const CsvDocument& document) {
     if (document.rows.size() < 2) return 0.0;
-    std::size_t widest = 0;
-    for (const auto& row : document.rows) widest = std::max(widest, row.size());
-    if (widest < 2) return 0.0;
-    const std::size_t sample = std::min<std::size_t>(document.rows.size(), 100);
-    std::size_t consistent = 0;
-    for (std::size_t i = 0; i < sample; ++i) {
-        if (document.rows[i].size() == widest) ++consistent;
-    }
-    return static_cast<double>(consistent) / static_cast<double>(sample) +
-           std::min<double>(static_cast<double>(widest), 10.0) * 0.01;
+    const auto width = document.rows.front().size();
+    if (width < 2) return 0.0;
+    for (const auto& row : document.rows) if (row.size() != width) return 0.0;
+    return 1.0; // In a tie keep the first candidate (standard comma CSV).
 }
 
 } // namespace
+
+std::string CsvDocument::to_csv() const {
+    std::string output;
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        if (r) output += "\r\n";
+        for (std::size_t c = 0; c < rows[r].size(); ++c) {
+            if (c) output += ',';
+            const auto& value = rows[r][c];
+            if (!value.empty() && value.find_first_of(",;|\"\t\r\n") == std::string::npos) {
+                output += value;
+                continue;
+            }
+            output += '"';
+            for (char ch : value) {
+                if (ch == '"') output += '"';
+                output += ch;
+            }
+            output += '"';
+        }
+    }
+    return output;
+}
 
 std::string CsvDocument::to_tsv() const {
     std::size_t output_bytes = rows.empty() ? 0 : rows.size() - 1;
@@ -114,36 +141,30 @@ std::vector<CsvSearchMatch> CsvDocument::search(
     const std::string& query,
     bool case_sensitive,
     bool use_regex,
-    std::string* error) const {
+    std::string* error, SearchOptions options) const {
+    if (options.truncated) *options.truncated = false;
     if (error != nullptr) error->clear();
     std::vector<CsvSearchMatch> matches;
     if (query.empty()) return matches;
 
-    std::regex expression;
-    if (use_regex) {
-        try {
-            const auto flags = case_sensitive
-                ? std::regex::ECMAScript
-                : (std::regex::ECMAScript | std::regex::icase);
-            expression = std::regex(query, flags);
-        } catch (const std::regex_error& exception) {
-            if (error != nullptr) *error = exception.what();
-            return matches;
-        }
-    }
+    std::optional<RegexSearch> expression;
+    if (use_regex) expression.emplace(query, case_sensitive, options, error);
 
     const auto equal_ascii_ci = [](unsigned char left, unsigned char right) {
         return std::tolower(left) == std::tolower(right);
     };
     for (std::size_t row = 0; row < rows.size(); ++row) {
+        if (options.canceled && options.canceled()) return {};
         for (std::size_t column = 0; column < rows[row].size(); ++column) {
             const auto& cell = rows[row][column];
             if (use_regex) {
-                for (auto it = std::sregex_iterator(cell.begin(), cell.end(), expression);
-                     it != std::sregex_iterator(); ++it) {
-                    const auto start = static_cast<std::size_t>(it->position());
-                    const auto length = static_cast<std::size_t>(it->length());
-                    if (length > 0) matches.push_back({row, column, start, length});
+                if (!expression->scan(cell, [&](std::size_t start, std::size_t length) {
+                    if (options.stop(matches.size())) return false;
+                    matches.push_back({row, column, start, length});
+                    return true;
+                })) {
+                    if (error && !error->empty()) matches.clear();
+                    return matches;
                 }
                 continue;
             }
@@ -162,6 +183,7 @@ std::vector<CsvSearchMatch> CsvDocument::search(
                     }
                 }
                 if (start == std::string::npos) break;
+                if (options.stop(matches.size())) return matches;
                 matches.push_back({row, column, start, query.size()});
                 offset = start + query.size();
             }

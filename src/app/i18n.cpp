@@ -84,6 +84,12 @@ const std::array<Translation, static_cast<std::size_t>(Text::Count)> translation
     {"下一个匹配", "下一個相符項", "Next match", "次の一致", "다음 일치", "Coincidencia siguiente", "Résultat suivant", "Nächster Treffer", "Próxima correspondência", "Следующее совпадение"},
     {"正在加载图片…", "正在載入圖片…", "Loading image…", "画像を読み込み中…", "이미지 불러오는 중…", "Cargando imagen…", "Chargement de l’image…", "Bild wird geladen…", "Carregando imagem…", "Загрузка изображения…"},
     {"无法预览图片", "無法預覽圖片", "Image preview unavailable", "画像をプレビューできません", "이미지를 미리 볼 수 없습니다", "Vista previa no disponible", "Aperçu de l’image indisponible", "Bildvorschau nicht verfügbar", "Prévia da imagem indisponível", "Предпросмотр изображения недоступен"},
+    {"无法读取文件", "無法讀取檔案", "Cannot read file", "読み込み失敗", "파일 읽기 실패", "Error de lectura", "Lecture impossible", "Datei nicht lesbar", "Erro de leitura", "Ошибка чтения файла"},
+    {"无法保存文件", "無法儲存檔案", "Cannot save file", "保存失敗", "파일 저장 실패", "Error al guardar", "Enregistrement impossible", "Speichern fehlgeschlagen", "Erro ao salvar", "Ошибка сохранения"},
+    {"不支持二进制文件", "不支援二進位檔案", "Binary files are not supported", "バイナリ非対応", "바이너리 파일 미지원", "Archivo binario no admitido", "Fichier binaire non pris en charge", "Binärdatei nicht unterstützt", "Arquivo binário incompatível", "Двоичный файл не поддерживается"},
+    {"CSV 格式有误", "CSV 格式有誤", "Invalid CSV", "CSV 形式エラー", "잘못된 CSV", "CSV no válido", "CSV non valide", "Ungültige CSV", "CSV inválido", "Ошибка CSV"},
+    {"XML 超出处理限制", "XML 超出處理限制", "XML exceeds processing limits", "XML の上限超過", "XML 한도 초과", "XML supera el límite", "Limite XML dépassée", "XML-Limit überschritten", "Limite XML excedido", "Превышен лимит XML"},
+    {"XML 属性重复", "XML 屬性重複", "Duplicate XML attribute", "XML 属性の重複", "중복 XML 속성", "Atributo XML duplicado", "Attribut XML en double", "Doppeltes XML-Attribut", "Atributo XML duplicado", "Повтор атрибута XML"},
 }};
 
 const char* get(Text text, zeus::LocalePreference locale) {

@@ -22,13 +22,13 @@ endfunction()
 
 zeus_replace_once(
     "core/input/input_types.h"
-    "enum class CursorShape {\n    Arrow,\n    Hand\n};"
-    "enum class CursorShape {\n    Arrow,\n    Hand,\n    ResizeVertical\n};")
+    "enum class CursorShape {\n    Arrow /**< 标准箭头光标。 */,\n    Hand /**< 可点击手形光标。 */"
+    "enum class CursorShape {\n    Arrow,\n    Hand,\n    ResizeVertical")
 
 zeus_replace_once(
     "core/window/window_types.h"
-    "enum class CursorType {\n    Arrow,\n    Hand\n};"
-    "enum class CursorType {\n    Arrow,\n    Hand,\n    ResizeVertical\n};")
+    "enum class CursorType {\n    Arrow /**< 标准箭头光标。 */,\n    Hand /**< 可点击手形光标。 */"
+    "enum class CursorType {\n    Arrow,\n    Hand,\n    ResizeVertical")
 
 zeus_replace_once(
     "core/window/window_backend.cpp"

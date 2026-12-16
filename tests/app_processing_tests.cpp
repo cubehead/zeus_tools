@@ -2,6 +2,7 @@
 #include "processing_registry.h"
 #include "large_input_paging.h"
 #include "font_tokens.h"
+#include "line_window.h"
 
 #include <cstdlib>
 #include <exception>
@@ -111,6 +112,37 @@ void test_json_to_csv_retains_source_kind() {
            "JSON to CSV should retain JSON as its source kind");
     expect(result.process.output_kind == zeus::ContentKind::Csv,
            "JSON to CSV should expose CSV as its output kind");
+    request.input = R"([{"id":1},{"id":2}])";
+    const auto single = app::processing::analyze(request);
+    expect(single.process.ok && single.csv && single.csv->rows.size() == 3,
+           "generated single-column tables must bypass detection scoring");
+    auto explicit_csv = request;
+    explicit_csv.action_id = "auto";
+    explicit_csv.input_type_id = "csv";
+    explicit_csv.input = "id\n1\n2";
+    expect(app::processing::analyze(explicit_csv).csv != nullptr, "reopen exported single-column CSV");
+    explicit_csv.input_type_id = "auto";
+    expect(!app::processing::analyze(explicit_csv).csv, "single-column text must not trigger Auto CSV");
+    explicit_csv.input_type_id = "csv";
+    explicit_csv.input = "name;age\nTom;5\nAnn";
+    expect(!app::processing::analyze(explicit_csv).process.ok, "do not mask ragged semicolon input");
+    request.input = R"([{"value":"a;b"},{"value":"c;d"},{"value":"e;f"},{"value":"g;h"}])";
+    const auto rows = app::processing::analyze(request);
+    expect(rows.csv && rows.csv->rows.size() == 5, "single column generated");
+    explicit_csv.input = rows.csv->to_csv();
+    const auto reopened = app::processing::analyze(explicit_csv);
+    expect(reopened.csv && reopened.csv->rows == rows.csv->rows, "embedded delimiters must survive reopening");
+    request.input = R"([{"id":1,"s":"a\nb"},{"id":2,"s":"a\tb"}])";
+    request.build_presentation = false;
+    const auto cli = app::processing::analyze(request);
+    const auto parsed = zeus::parse_csv(cli.process.value, ',');
+    expect(parsed.ok && parsed.document.rows.size() == 3 && parsed.document.rows[1].size() == 2 &&
+           parsed.document.rows[1][1] == "a\nb" && parsed.document.rows[2][1] == "a\tb",
+           "CLI CSV output must preserve tabs and embedded line breaks");
+    const std::string long_line = std::string(20000, 'a') + "中文🙂";
+    const auto window = zeus::app_components::line_window(long_line, 20001, 8);
+    expect(window.start == 20000 && window.length == 6 && window.local(20003) == 3,
+           "render and hit test boundaries must preserve UTF-8 after 16 KiB");
 }
 
 void test_csv_manual_delimiters_use_original_input() {

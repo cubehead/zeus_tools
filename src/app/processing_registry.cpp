@@ -94,7 +94,7 @@ constexpr std::array<ContentDefinition, static_cast<std::size_t>(Kind::Count)>
         {Kind::HtmlEntity, "HTML Entity", "HTML Ent", ".txt", Syntax::Plain},
         {Kind::HexEncoded, "Hex", "Hex", ".txt", Syntax::Plain},
         {Kind::UnicodeEscaped, "Unicode Escape", "Unicode", ".txt", Syntax::Plain},
-        {Kind::Csv, "CSV", "CSV", ".tsv", Syntax::Plain},
+        {Kind::Csv, "CSV", "CSV", ".csv", Syntax::Plain},
         {Kind::Text, "Text", "Text", ".txt", Syntax::Plain},
         {Kind::Number, "Number", "Number", ".txt", Syntax::Plain},
     }};

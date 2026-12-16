@@ -23,7 +23,7 @@
   <a href="#截图">截图</a> ·
   <a href="#开源组件">开源组件</a> ·
   <a href="#构建前置条件">构建</a> ·
-  <a href="docs/releases/v1.0.0.md">发布说明</a>
+  <a href="docs/releases/v1.1.0.md">发布说明</a>
 </p>
 
 Zeus Tools 是一款离线、跨平台的开发者工具箱，用于格式化、检查、转换、
@@ -31,8 +31,7 @@ Zeus Tools 是一款离线、跨平台的开发者工具箱，用于格式化、
 [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) 开发，支持 macOS 和
 Windows。
 
-> 最新发布版：**v1.0.0**。下方功能表描述当前源码，与下载版的差异见[尚未发布的更新](CHANGELOG.md#unreleased)。Windows x64 版本最初由交叉
-> 编译生成；Windows 11 原生 MinGW/MSVC 构建、启动与 IME 已通过，Windows 10 仍待验证。
+> 最新发布版：**v1.1.0**。详见[更新记录](CHANGELOG.md)。Windows 便携包由 MinGW-w64 交叉编译。
 
 ## 下载
 
@@ -100,18 +99,22 @@ Windows。
 | YAML | 使用保守的安全子集解析、格式化和缩进折叠 | 转换为 JSON |
 | TOML | 严格解析、格式化、高亮和章节折叠 | 与 JSON 双向转换 |
 | INI/Properties | 保守解析赋值并格式化 | 转为 JSON，不擅自推断值类型 |
-| CSV | 识别逗号、Tab、分号或竖线 | 手动设置分隔符/表头、虚拟表格、复制 TSV |
+| CSV | 识别逗号、Tab、分号或竖线 | 手动设置分隔符/表头、虚拟表格、复制 TSV、导出 CSV |
 | Base64 | 高置信度时解码一层 | 支持标准、URL 安全及 Data URL；PNG/JPEG 内存预览，二进制按类型导出原始文件 |
 | URL 编码 | 高置信度时解码一层 | 编码任意 UTF-8 文本 |
 | HTML Entity / Hex | 只自动解码具有明确特征的内容 | 编码任意 UTF-8 文本 |
 | Unicode Escape | 每次解码一层合法的 `\uXXXX` 序列 | 转义 UTF-8，并正确生成 emoji 代理对 |
-| 整数（未发布） | 完整整数识别为 Number；手动选 JSON 可按 JSON 标量处理 | 二、十、十六进制互转；按 16、32 或 64 位宽反转字节序 |
-| Unix 时间 | 按需查看时间戳，不自动把普通数字转为日期 | 开发版支持负值及显式 `s`、`ms`、`us`、`ns` 单位；显示 UTC 和可用的本地时间，详见[数字工具](docs/number-tools.md) |
+| 整数 | 完整整数识别为 Number；手动选 JSON 可按 JSON 标量处理 | 二、十、十六进制互转；按 16、32 或 64 位宽反转字节序 |
+| Unix 时间 | 按需查看时间戳，不自动把普通数字转为日期 | 支持负值及显式 `s`、`ms`、`us`、`ns` 单位；显示 UTC 和可用的本地时间，详见[数字工具](docs/number-tools.md) |
 | JWT | 解码并格式化 Header/Payload | 搜索/复制声明；不验证签名 |
 | 文本 | 只读结果和搜索 | 大小写转换、Base64/URL 编码 |
 | 摘要/HMAC | 手动在本地计算 | 输入/结果来源、UTF-8/Hex/Base64 密钥、密钥遮罩、Hex/Base64 输出 |
 
 可以随时通过输入类型菜单覆盖自动识别结果，且不会修改源文本。
+
+搜索保留前 10,000 条匹配，超出时显示 `+`。可拖动水平滚动条，或点击文本结果区后用 Shift+←/→ 横向浏览长行。
+正则搜索使用 PCRE2，匹配过程中检查一秒时间预算。
+CLI 的 CSV 输出已从 TSV 改为逗号分隔；按制表符拆分的脚本需要同步调整。
 
 ## 隐私
 
@@ -141,13 +144,13 @@ zeus-tools-cli --list-actions
 | 平台 | 产物 | 当前状态 |
 | --- | --- | --- |
 | macOS 12+ | `.app` / `.dmg` | arm64 版本已测试；签名和公证待完成 |
-| Windows 10/11 x64 | 便携版 `.zip` | Windows 11 原生构建/启动/IME 通过；Windows 10 待完成 |
+| Windows 10/11 x64 | 便携版 `.zip` | 已交叉构建并检查包内容，待原生复验 |
 
 本项目有意不提供 NSIS/MSI 安装包。
 
 ## 已知限制
 
-- Windows 11 原生 MinGW/MSVC 构建、便携 ZIP、启动与 IME 验证已通过；
+- Windows 11 原生启动与 IME 验证记录来自 v1.0.0，本版尚未复验；
   Windows 10 验证仍待完成。
 - 测试包未经签名；用于公开生产版本的 macOS 公证和 Windows 代码签名尚未
   配置。
@@ -186,6 +189,7 @@ zeus-tools-cli --list-actions
 | --- | --- |
 | [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) | 跨平台桌面 UI 与渲染框架 |
 | [pugixml](https://github.com/zeux/pugixml) | 严格 XML 解析与序列化 |
+| [PCRE2](https://github.com/PCRE2Project/pcre2) | 支持 Unicode 和资源限制的正则搜索 |
 | [yaml-cpp](https://github.com/jbeder/yaml-cpp) | YAML 解析、格式化与转换 |
 | [toml++](https://github.com/marzer/tomlplusplus) | TOML 解析、格式化与 JSON 转换 |
 | [Font Awesome Free](https://fontawesome.com/) | 通用界面图标 |
@@ -202,7 +206,7 @@ zeus-tools-cli --list-actions
 - macOS：Xcode Command Line Tools
 - Windows：安装“使用 C++ 的桌面开发”组件的 Visual Studio 2022
 
-依赖通过 CMake FetchContent 锁定，包括 EUI-NEO、pugixml、yaml-cpp 和 toml++。首次
+依赖通过 CMake FetchContent 锁定，包括 EUI-NEO、pugixml、PCRE2、yaml-cpp 和 toml++。首次
 配置需要网络连接，除非提供本地依赖源码；构建后的应用本身不需要网络连接。
 
 ## 构建并测试核心模块

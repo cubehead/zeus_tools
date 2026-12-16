@@ -1,4 +1,5 @@
 #pragma once
+#include "zeus/processing_limits.h"
 
 #include <cstddef>
 #include <string>
@@ -18,11 +19,12 @@ struct CsvDocument {
     std::vector<std::vector<std::string>> rows;
 
     std::string to_tsv() const;
+    std::string to_csv() const;
     std::vector<CsvSearchMatch> search(
         const std::string& query,
         bool case_sensitive = false,
         bool use_regex = false,
-        std::string* error = nullptr) const;
+        std::string* error = nullptr, SearchOptions options = {}) const;
 };
 
 struct CsvParseResult {

@@ -30,11 +30,12 @@ struct OpenSourceProject {
     const char* url;
 };
 
-constexpr std::array<OpenSourceProject, 6> kOpenSourceProjects{{
+constexpr std::array<OpenSourceProject, 7> kOpenSourceProjects{{
     {"EUI-NEO", "https://github.com/sudoevolve/EUI-NEO"},
     {"pugixml", "https://github.com/zeux/pugixml"},
     {"yaml-cpp", "https://github.com/jbeder/yaml-cpp"},
     {"toml++", "https://github.com/marzer/tomlplusplus"},
+    {"PCRE2", "https://github.com/PCRE2Project/pcre2"},
     {"Font Awesome", "https://fontawesome.com"},
     {"Primer Octicons", "https://github.com/primer/octicons"},
 }};
@@ -176,11 +177,11 @@ void build_about_dialog(eui::Ui& ui, const ViewContext& context) {
                 .build();
 
             constexpr float link_gap = 10.0f;
-            const float link_width = (dialog_width - 56.0f - link_gap * 2.0f) / 3.0f;
+            const float link_width = (dialog_width - 56.0f - link_gap * 3.0f) / 4.0f;
             for (std::size_t index = 0; index < kOpenSourceProjects.size(); ++index) {
                 const auto& project = kOpenSourceProjects[index];
-                const float column = static_cast<float>(index % 3);
-                const float row = static_cast<float>(index / 3);
+                const float column = static_cast<float>(index % 4);
+                const float row = static_cast<float>(index / 4);
                 components::button(ui, "about.thanks." + std::to_string(index))
                     .position(
                         28.0f + column * (link_width + link_gap),

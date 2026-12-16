@@ -23,7 +23,7 @@
   <a href="#screenshots">Screenshots</a> ·
   <a href="#built-with">Built with</a> ·
   <a href="#build-prerequisites">Build</a> ·
-  <a href="docs/releases/v1.0.0.md">Release notes</a>
+  <a href="docs/releases/v1.1.0.md">Release notes</a>
 </p>
 
 Zeus Tools is an offline, cross-platform developer toolbox for formatting,
@@ -31,10 +31,8 @@ inspecting, converting, encoding and searching structured text. It is written
 in C++17 with [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) and targets
 macOS and Windows.
 
-> Latest release: **v1.0.0**. The feature table below describes the current source tree;
-> see the [unreleased changes](CHANGELOG.md#unreleased) for differences from the download.
-> The Windows x64 package was originally cross-compiled. Native Windows 11
-> MinGW/MSVC build, startup and IME validation now pass; Windows 10 validation remains.
+> Latest release: **v1.1.0**. See the [changelog](CHANGELOG.md) for details.
+> Windows packages are cross-compiled with MinGW-w64.
 
 ## Download
 
@@ -106,19 +104,24 @@ font rendering may differ on Windows.
 | YAML | Conservative safe-subset parse, format and indentation folding | Convert to JSON |
 | TOML | Strict parse, format, highlight and section folding | Convert to/from JSON |
 | INI/Properties | Conservative assignment parsing and formatting | Convert to JSON without guessing value types |
-| CSV | Detect comma, Tab, semicolon or pipe | Override delimiter/header, virtual table, TSV copy |
+| CSV | Detect comma, Tab, semicolon or pipe | Override delimiter/header, virtual table, TSV copy and CSV file export |
 | Base64 | Decode one high-confidence layer | Standard, URL-safe and Data URL input; in-memory PNG/JPEG preview and type-aware raw export |
 | URL encoding | Decode one high-confidence layer | Encode arbitrary UTF-8 text |
 | HTML Entity / Hex | Decode only explicit encoded input | Encode arbitrary UTF-8 text |
 | Unicode Escape | Decode valid `\uXXXX` sequences one layer | Escape UTF-8, including emoji surrogate pairs |
-| Integer (unreleased) | Detect a whole integer as Number; select JSON to treat it as a JSON scalar | Convert between binary, decimal and hex; reverse bytes at 16, 32 or 64 bits |
-| Unix time | Inspect a timestamp on demand, without turning ordinary numbers into dates | The development build accepts negative values and explicit `s`, `ms`, `us`, `ns` units; shows UTC and local time when available |
+| Integer | Detect a whole integer as Number; select JSON to treat it as a JSON scalar | Convert between binary, decimal and hex; reverse bytes at 16, 32 or 64 bits |
+| Unix time | Inspect a timestamp on demand, without turning ordinary numbers into dates | Accepts negative values and explicit `s`, `ms`, `us`, `ns` units; shows UTC and local time when available |
 | JWT | Decode and format header/payload | Search/copy claims; signature is not verified |
 | Text | Read-only result and search | Upper/lower case, Base64/URL encode |
 | Digest/HMAC | Manual local calculation | Input/result source, UTF-8/Hex/Base64 keys, masked key, Hex/Base64 output |
 
 Automatic detection can always be overridden from the input-type menu without
 changing the source text.
+
+Search keeps the first 10,000 matches (`+` indicates
+more). Drag the horizontal scrollbar or focus the result and press Shift+Left/Right
+to pan long lines. Regex search uses PCRE2 with a one-second cooperative budget.
+CLI CSV output is now comma-separated, not TSV; update scripts that split on tabs.
 
 ## Privacy
 
@@ -149,14 +152,14 @@ IDs come from the same static registry as the desktop application.
 | Platform | Artifact | Current status |
 | --- | --- | --- |
 | macOS 12+ | `.app` / `.dmg` | arm64 build tested; signing and notarization pending |
-| Windows 10/11 x64 | Portable `.zip` | Windows 11 native build/startup/IME passed; Windows 10 pending |
+| Windows 10/11 x64 | Portable `.zip` | Cross-built and package-checked; native retest pending |
 
 The project intentionally does not create an NSIS/MSI installer.
 
 ## Known limitations
 
-- Windows 11 native MinGW/MSVC build, Portable ZIP, startup and IME validation
-  pass; Windows 10 validation remains.
+- Windows 11 native startup and IME were tested on v1.0.0, not on this
+  release. Windows 10 validation remains.
 - Test packages are unsigned; macOS notarization and Windows code signing are
   not yet configured for a public production release.
 - YAML intentionally accepts a single-document safe subset and rejects
@@ -197,6 +200,7 @@ The project intentionally does not create an NSIS/MSI installer.
 | --- | --- |
 | [EUI-NEO](https://github.com/sudoevolve/EUI-NEO) | Cross-platform desktop UI and rendering framework |
 | [pugixml](https://github.com/zeux/pugixml) | Strict XML parsing and serialization |
+| [PCRE2](https://github.com/PCRE2Project/pcre2) | Unicode regex search with resource limits |
 | [yaml-cpp](https://github.com/jbeder/yaml-cpp) | YAML parsing, formatting and conversion |
 | [toml++](https://github.com/marzer/tomlplusplus) | TOML parsing, formatting and JSON conversion |
 | [Font Awesome Free](https://fontawesome.com/) | General interface icons |
@@ -214,7 +218,7 @@ and the runtime components included through EUI-NEO.
 - macOS: Xcode Command Line Tools
 - Windows: Visual Studio 2022 with Desktop development with C++
 
-Dependencies are pinned by CMake FetchContent: EUI-NEO, pugixml, yaml-cpp and toml++.
+Dependencies are pinned by CMake FetchContent: EUI-NEO, pugixml, PCRE2, yaml-cpp and toml++.
 The first configure requires network access unless local dependency sources are
 provided; the built application itself does not require a network connection.
 

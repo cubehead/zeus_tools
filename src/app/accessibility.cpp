@@ -86,6 +86,7 @@ std::string fallback_label(const std::string& id) {
         {"header.language.field", i18n::Text::Language},
         {"header.about.bg", i18n::Text::About},
         {"input.editor.hit", i18n::Text::MessageInput},
+        {"actions.crypto.key.hit", i18n::Text::HmacKey},
         {"bottom.search.hit", i18n::Text::SearchResult},
         {"bottom.previous.bg", i18n::Text::PreviousMatch},
         {"bottom.next.bg", i18n::Text::NextMatch},

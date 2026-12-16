@@ -25,6 +25,7 @@ docs/releases/v0.1.0.md
 docs/releases/v0.2.0.md
 docs/releases/v0.2.1.md
 docs/releases/v1.0.0.md
+docs/releases/v1.1.0.md
 docs/assets/overview-dark.jpg
 docs/assets/csv-table.jpg
 docs/assets/digest-hmac.jpg
@@ -37,6 +38,7 @@ docs/licenses/GLFW.md
 docs/licenses/LIBPNG.txt
 docs/licenses/MD4C-MIT.md
 docs/licenses/PUGIXML-MIT.md
+docs/licenses/PCRE2.md
 docs/licenses/TRAY-MIT.txt
 docs/licenses/YAML-CPP-MIT.txt
 docs/licenses/YYJSON-MIT.txt
@@ -57,10 +59,11 @@ for file in $required_files; do
 done
 
 for revision in \
-  41e55aa58761e91b4d7fd21738133d8aaa873bcf \
-  ee86beb30e4973f5feffe3ce63bfa4fbadf72f38 \
+  6daac649d875806b28d636699d221f7f5717a08b \
+  c8033ce9d039e7f9d134877c363397b3cfe20816 \
+  0553d50c83f3862d5100518110f83ff7f7fe3e49 \
   56e3bb550c91fd7005566f19c079cb7a503223cf \
-  30172438cee64926dc41fdd9c11fb3ba5b2ba9de; do
+  efd80e03356af65c7d4e61c56ffb326b34f8d0f4; do
   if ! rg -q "$revision" CMakeLists.txt || ! rg -q "$revision" THIRD_PARTY_NOTICES.md; then
     echo "Dependency revision is missing from CMake or third-party notices: $revision" >&2
     exit 1
